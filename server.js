@@ -862,6 +862,7 @@ const server = http.createServer(async (req, res) => {
   // ---------- Static ----------
   let file = url.pathname === '/' ? '/index.html' : url.pathname;
   if (file === '/admin') file = '/admin.html';
+  if (file === '/beard-perm') file = '/beard-perm.html';
   const filePath = path.join(PUBLIC_DIR, path.normalize(file).replace(/^(\.\.[\/\\])+/, ''));
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) { res.writeHead(404); return res.end('Not found'); }
