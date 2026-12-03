@@ -685,6 +685,14 @@ const server = http.createServer(async (req, res) => {
     if (d.getDay() === 2) return sendJson(res, 400, { error: 'We are closed on Tuesdays.' });
     if (loadBlocked().includes(date)) return sendJson(res, 400, { error: 'We are closed on this day. Please pick another day.' });
     const bookings = loadBookings();
+    // One appointment per phone number per day for online bookings: the
+    // same number cannot book a second appointment on the same day.
+    // Dashboard bookings are the owner's own entries and stay flexible.
+    if (!authed && !b.blockTime) {
+      const np = normalizePhone(phone);
+      if (np && bookings.some(x => x.date === date && !x.blockedSlot && (x.status === 'booked' || x.status === 'pending') && normalizePhone(x.phone) === np))
+        return sendJson(res, 409, { error: 'This phone number already has an appointment on this day. To book another appointment, please call (778) 344-2550.' });
+    }
     let blockMinutes = null;
     if (b.blockTime) {
       const bm = parseInt(b.blockMinutes, 10);
