@@ -436,9 +436,11 @@ const DURATIONS = {
 };
 
 // Bookable slots: 9:00 AM to 8:00 PM, every 15 minutes. Last slot = 8:00 PM.
-function allSlots() {
+// The owner's dashboard gets one extra hour at the start (from 8:00 AM) so
+// he can book early appointments by phone; online customers never see those.
+function allSlots(startHour = 9) {
   const slots = [];
-  for (let mins = 9 * 60; mins <= 20 * 60; mins += 15) {
+  for (let mins = startHour * 60; mins <= 20 * 60; mins += 15) {
     const h24 = Math.floor(mins / 60), m = mins % 60;
     const ampm = h24 >= 12 ? 'PM' : 'AM';
     const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
@@ -674,7 +676,7 @@ const server = http.createServer(async (req, res) => {
       if (digits.length !== 10) return sendJson(res, 400, { error: 'A valid 10-digit phone number is required.' });
       if (!email) return sendJson(res, 400, { error: 'An email address is required for your booking confirmation.' });
     }
-    if (!allSlots().includes(time)) return sendJson(res, 400, { error: 'That time is not bookable.' });
+    if (!(authed ? allSlots(8) : allSlots()).includes(time)) return sendJson(res, 400, { error: 'That time is not bookable.' });
     // Online customers cannot book a time that has already passed today
     // (shop time). Dashboard bookings are the owner's own and stay flexible.
     if (!authed) { const sn = shopNow(); if (date === sn.date && slotMinutes(time) <= sn.minutes) return sendJson(res, 400, { error: 'That time has already passed. Please pick a later time.' }); }
@@ -749,7 +751,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/bookings' && req.method === 'GET') {
     if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
     const sorted = loadBookings().sort((a, b) => (a.date + String(slotMinutes(a.time)).padStart(4, '0')).localeCompare(b.date + String(slotMinutes(b.time)).padStart(4, '0')));
-    return sendJson(res, 200, { bookings: sorted, durations: DURATIONS, services: SERVICES, slots: allSlots() });
+    return sendJson(res, 200, { bookings: sorted, durations: DURATIONS, services: SERVICES, slots: allSlots(8) });
   }
 
   if (url.pathname === '/api/blocked' && req.method === 'GET') {
@@ -806,7 +808,7 @@ const server = http.createServer(async (req, res) => {
       } else if (!next.blockMinutes) next.blockMinutes = 15;
     } else next.blockMinutes = null;
     if ((!next.name && !next.blockedSlot) || !next.service || !next.date || !next.time) return sendJson(res, 400, { error: 'Name, service, date and time are required.' });
-    if (!allSlots().includes(next.time)) return sendJson(res, 400, { error: 'That time is not bookable.' });
+    if (!allSlots(8).includes(next.time)) return sendJson(res, 400, { error: 'That time is not bookable.' });
     const d = new Date(next.date + 'T12:00:00');
     if (d.getDay() === 2) return sendJson(res, 400, { error: 'We are closed on Tuesdays.' });
     if (loadBlocked().includes(next.date)) return sendJson(res, 400, { error: 'That day is blocked.' });
