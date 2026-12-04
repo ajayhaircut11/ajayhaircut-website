@@ -65,6 +65,29 @@ const PERM_INSTRUCTIONS_TEXT = 'Beard Perm - before your appointment:\n- Before 
 const PERM_INSTRUCTIONS_HTML = '<div style="text-align:left;color:#141a29;font-size:15px;line-height:1.6;"><b>Beard Perm \u2014 before your appointment:</b><br>\u2022 Before coming, wash your beard thoroughly with shampoo.<br>\u2022 Come with a clean, dry beard \u2014 no beard oil, balm or wax that day.<br>\u2022 Any other questions? Call (778) 344-2550.</div>';
 const PERM_SMS_TEXT = 'Ajay Haircut - Beard Perm instructions: Before coming, wash your beard thoroughly with shampoo. Come with a clean, dry beard - no beard oil, balm or wax that day. Questions? Call (778) 344-2550. Please do not reply to this text.';
 function hasBeardPerm(b) { const list = Array.isArray(b.services) && b.services.length ? b.services : [b.service]; return list.includes('Beard Perm'); }
+// Google review requests: the owner taps "⭐ Review" on a dashboard booking
+// and that customer gets one request with the shop's Google review share
+// link — by text when a phone is on file, otherwise by email. Once per
+// booking (reviewSentAt is set on success).
+const REVIEW_LINK = 'https://g.page/r/CR7Ng0NFgzYsEBM/review';
+async function sendReviewRequest(bk) {
+  const first = String(bk.name || 'there').split(' ')[0];
+  const phone = normalizePhone(bk.phone);
+  if (phone && TWILIO_SID && TWILIO_TOKEN && TWILIO_FROM) {
+    const ok = await sendSms(phone, 'Hi ' + first + ', thanks for visiting Ajay Haircut! \uD83D\uDE4F If you liked our work, please leave us a quick Google review \u2014 it really helps us: ' + REVIEW_LINK + '\n\u2014 Ajay Haircut\nPlease do not reply to this text.');
+    if (ok) return 'text';
+  }
+  if (bk.email) {
+    const ok = await sendEmail(bk.email, 'How was your visit to Ajay Haircut?',
+      'Hi ' + bk.name + ',\n\nThanks for visiting Ajay Haircut!\n\nIf you liked our work, please leave us a quick Google review \u2014 it really helps us:\n' + REVIEW_LINK + '\n\n\u2014 Ajay Haircut \u00b7 Unit 102, 9385 120 St, Delta, BC \u00b7 (778) 344-2550',
+      bookingEmailHtml('THANK YOU', 'How was your visit?', [
+        ['Service', esc(bk.service)],
+        ['Date', esc(bk.date)],
+      ], ['If you liked our work, please leave us a quick Google review \u2014 it really helps us:', '<a href="' + REVIEW_LINK + '" style="color:#c9a24b;font-weight:700;">\u2B50 Leave a Google review</a>', 'Ajay Haircut \u00b7 Unit 102, 9385 120 St, Delta, BC \u00b7 (778) 344-2550']));
+    if (ok) return 'email';
+  }
+  return null;
+}
 function sendBookingEmails(b, fromDashboard) {
   if (!BREVO_API_KEY) return;
   const when = b.date + ' at ' + b.time;
@@ -837,6 +860,22 @@ const server = http.createServer(async (req, res) => {
     }
     saveBookings(bookings);
     return sendJson(res, 200, { ok: true, booking: cur });
+  }
+
+  const reviewMatch = url.pathname.match(/^\/api\/bookings\/(.+)\/review$/);
+  if (reviewMatch && req.method === 'POST') {
+    if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
+    const bookings = loadBookings();
+    const bk = bookings.find(x => x.id === reviewMatch[1]);
+    if (!bk) return sendJson(res, 404, { error: 'Booking not found.' });
+    if (bk.blockedSlot) return sendJson(res, 400, { error: 'Not a customer booking.' });
+    if (bk.reviewSentAt) return sendJson(res, 409, { error: 'Review request already sent to this customer.' });
+    const channel = await sendReviewRequest(bk);
+    if (!channel) return sendJson(res, 400, { error: 'Could not send \u2014 this customer has no phone number or email on file.' });
+    bk.reviewSentAt = new Date().toISOString();
+    bk.reviewChannel = channel;
+    saveBookings(bookings);
+    return sendJson(res, 200, { ok: true, channel, booking: bk });
   }
 
   const statusMatch = url.pathname.match(/^\/api\/bookings\/(.+)\/status$/);
