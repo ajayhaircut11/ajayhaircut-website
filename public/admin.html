@@ -112,6 +112,7 @@
   .actbtn { background:none; border:none; font:inherit; font-weight:700; font-size:14.5px; cursor:pointer; padding:4px 5px; }
   .actbtn.edit, .actbtn.complete { color:var(--navy); }
   .actbtn.cancel { color:var(--red); }
+  .actbtn.review { color:#b8860b; }
   tr.completed td { color:var(--muted); }
   tr.completed td .tdur, tr.completed td .tnote { color:var(--muted); }
   .sectoggle { background:none; border:none; font:inherit; font-weight:600; font-size:14.5px; color:var(--navy); cursor:pointer; padding:12px 2px 2px; display:block; }
@@ -297,6 +298,14 @@
     if (r.ok) loadAll();
   }
 
+  async function sendReview(b) {
+    if (!confirm('Send a Google review request to ' + b.name + '?')) return;
+    const r = await fetch('/api/bookings/' + b.id + '/review', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { alert('Review request sent by ' + (d.channel === 'email' ? 'email' : 'text') + ' ✅'); loadAll(); }
+    else alert(d.error || 'Could not send the review request.');
+  }
+
   function actionCell(b) {
     const td = document.createElement('td');
     td.className = 'acts';
@@ -306,6 +315,10 @@
       mk('Cancel', 'cancel', () => { if (confirm('Cancel this booking?')) setStatus(b.id, 'cancelled'); });
     } else {
       mk('Restore', 'edit', () => setStatus(b.id, 'booked'));
+    }
+    if (!b.blockedSlot && b.status !== 'cancelled' && b.status !== 'pending') {
+      if (b.reviewSentAt) { const s = document.createElement('span'); s.className = 'tag'; s.textContent = '⭐ Review sent'; td.appendChild(s); }
+      else mk('⭐ Review', 'review', () => sendReview(b));
     }
     return td;
   }
