@@ -168,7 +168,6 @@
       </table>
     </div>
     <div id="daySections"></div>
-    <div id="waitlistSection"></div>
     </div>
     <div id="waitlistView" style="display:none;">
       <h2 style="font-size:19px;margin:2px 0 12px;">⏳ Waitlist — all upcoming days</h2>
@@ -412,7 +411,6 @@
     };
     addSection('completed', completed);
     addSection('cancelled', cancelled);
-    renderWaitlist();
   }
 
   // ---------- Waitlist ----------
@@ -431,29 +429,6 @@
     };
     td.appendChild(btn); tr.appendChild(td);
     return tr;
-  }
-
-  // Waitlist entries for the selected day, under the day's bookings.
-  async function renderWaitlist() {
-    const box = document.getElementById('waitlistSection');
-    if (!box) return;
-    box.innerHTML = '';
-    let list = [];
-    try {
-      const r = await fetch('/api/waitlist?date=' + selected, { headers: { Authorization: 'Bearer ' + token } });
-      if (r.ok) list = (await r.json()).waitlist || [];
-    } catch { return; }
-    if (!list.length) return;
-    list.sort((a, b) => slotMinutes(a.time) - slotMinutes(b.time));
-    const h = document.createElement('div');
-    h.className = 'sectoggle'; h.style.cursor = 'default';
-    h.textContent = '⏳ Waitlist (' + list.length + ')';
-    box.appendChild(h);
-    const tbl = document.createElement('table'); tbl.className = 'sectable';
-    const tb = document.createElement('tbody');
-    list.forEach(w => tb.appendChild(waitlistRow(w, renderWaitlist)));
-    tbl.appendChild(tb);
-    box.appendChild(tbl);
   }
 
   // ---------- Waitlist tab: every upcoming entry, grouped by date ----------
