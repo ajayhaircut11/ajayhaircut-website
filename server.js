@@ -703,6 +703,11 @@ const server = http.createServer(async (req, res) => {
     // Online customers cannot book a time that has already passed today
     // (shop time). Dashboard bookings are the owner's own and stay flexible.
     if (!authed) { const sn = shopNow(); if (date === sn.date && slotMinutes(time) <= sn.minutes) return sendJson(res, 400, { error: 'That time has already passed. Please pick a later time.' }); }
+    // Beard Perm (beard curling) online bookings stop at 6:30 PM — 6:30 PM
+    // is the last online start time (his rule, 2026-12-05). Dashboard
+    // bookings are his own and stay flexible at any time.
+    if (!authed && svcList.includes('Beard Perm') && slotMinutes(time) > 18 * 60 + 30)
+      return sendJson(res, 400, { error: 'Beard Perm appointments are available until 6:30 PM only. Please pick a time at or before 6:30 PM, or call (778) 344-2550.' });
     // A dashboard perm booking can ask the customer for the deposit by text
     // link — that needs a phone number to send the link to.
     if (authed && b.askDeposit === true && needsDeposit(svcList) && !normalizePhone(phone)) return sendJson(res, 400, { error: 'A phone number is needed to text the deposit link.' });
