@@ -338,6 +338,15 @@
         <input type="date" id="date" required>
         <label>Time</label>
         <div class="slots" id="slots"><p style="color:var(--muted);font-size:13.5px;">Pick a date first.</p></div>
+        <div id="waitlistBox" style="display:none;margin-top:12px;text-align:center;">
+          <button type="button" id="wlToggle" style="background:none;border:none;color:var(--gold);font-weight:700;font-size:14.5px;cursor:pointer;text-decoration:underline;padding:4px;">Your time not available? Join the waitlist →</button>
+          <div id="wlPanel" style="display:none;margin-top:8px;">
+            <label for="wlTime" style="margin-top:6px;">Preferred time</label>
+            <select id="wlTime" style="width:100%;padding:12px;border-radius:10px;background:#17171c;border:1px solid #2c2c33;color:#f2ead8;font-size:15px;"></select>
+            <button type="button" class="btn" id="wlJoin" style="width:100%;padding:13px;margin-top:12px;">Text me if a spot opens up</button>
+            <p id="wlMsg" style="font-size:14px;margin-top:10px;min-height:18px;"></p>
+          </div>
+        </div>
         <div class="step">Step 2 · Your details</div>
         <label for="name">Your name</label>
         <input type="text" id="name" required placeholder="Full name" autocomplete="name">
@@ -469,16 +478,43 @@
     if (!val) { loadedDate = null; return; }
     loadedDate = val;
     const d = new Date(val + 'T12:00:00');
-    if (d.getDay() === 2) { daySlots = []; daySpans = []; slotsEl.innerHTML = '<p class="err">We are closed on Tuesdays. Please pick another day.</p>'; return; }
+    if (d.getDay() === 2) { daySlots = []; daySpans = []; document.getElementById('waitlistBox').style.display = 'none'; slotsEl.innerHTML = '<p class="err">We are closed on Tuesdays. Please pick another day.</p>'; return; }
     slotsEl.innerHTML = '<p style="color:var(--muted);font-size:13.5px;">Loading times…</p>';
     const r = await fetch('/api/availability?date=' + val);
     const data = await r.json();
-    if (data.blocked) { daySlots = []; daySpans = []; slotsEl.innerHTML = '<p class="err">We are closed on this day. Please pick another day.</p>'; return; }
+    if (data.blocked) { daySlots = []; daySpans = []; document.getElementById('waitlistBox').style.display = 'none'; slotsEl.innerHTML = '<p class="err">We are closed on this day. Please pick another day.</p>'; return; }
     daySlots = data.slots || [];
     daySpans = data.spans || [];
     dayToday = data.today || null;
     dayNowMinutes = (typeof data.nowMinutes === 'number') ? data.nowMinutes : -1;
     renderSlots();
+    const wlTime = document.getElementById('wlTime');
+    wlTime.innerHTML = daySlots.map(t => '<option value="' + t + '">' + t + '</option>').join('');
+    document.getElementById('waitlistBox').style.display = daySlots.length ? '' : 'none';
+  });
+
+  // ---------- Waitlist ----------
+  document.getElementById('wlToggle').addEventListener('click', () => {
+    const p = document.getElementById('wlPanel');
+    p.style.display = p.style.display === 'none' ? '' : 'none';
+  });
+  document.getElementById('wlJoin').addEventListener('click', async () => {
+    const wlMsg = document.getElementById('wlMsg');
+    const fail = t => { wlMsg.textContent = t; wlMsg.style.color = '#e0655f'; };
+    const services = [...document.querySelectorAll('#svcBox input:checked')].map(i => i.value);
+    const name = document.getElementById('name').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    if (!services.length) return fail('Please choose a service above first.');
+    if (!name) return fail('Please enter your name below first.');
+    if (!phone) return fail('Please enter your phone number below first.');
+    if (!loadedDate) return fail('Please pick a date first.');
+    wlMsg.textContent = 'Joining…'; wlMsg.style.color = 'var(--muted)';
+    try {
+      const r = await fetch('/api/waitlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, phone, services, date: loadedDate, time: document.getElementById('wlTime').value }) });
+      const d = await r.json();
+      if (r.ok) { wlMsg.textContent = "✅ You're on the waitlist! We'll text this number if a spot opens up near your preferred time."; wlMsg.style.color = 'var(--gold)'; }
+      else fail(d.error || 'Could not join the waitlist. Please try again.');
+    } catch { fail('Could not join the waitlist. Please try again.'); }
   });
 
   const SVC_DUR = { 'Haircut & Beard': 45, 'Head Massage': 15, 'Beard Trim and Threading': 30, "Men's Haircut": 30, 'Beard Trim': 15, 'Face Scrub': 15, 'Hair Perm': 30, 'Beard Perm': 30, "Men's Facial": 45 };
