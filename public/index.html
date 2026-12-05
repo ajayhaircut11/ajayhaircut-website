@@ -490,7 +490,11 @@
     renderSlots();
     const wlTime = document.getElementById('wlTime');
     wlTime.innerHTML = daySlots.map(t => '<option value="' + t + '">' + t + '</option>').join('');
-    document.getElementById('waitlistBox').style.display = daySlots.length ? '' : 'none';
+    // The waitlist is offered only when more than half of the day's
+    // bookable time is already taken (his rule, 2026-12-05).
+    const totalMin = daySlots.length * 15;
+    const busyMin = daySpans.reduce((s, sp) => s + Math.max(0, Math.min(sp.end, 1215) - Math.max(sp.start, 540)), 0);
+    document.getElementById('waitlistBox').style.display = (daySlots.length && busyMin * 2 > totalMin) ? '' : 'none';
   });
 
   // ---------- Waitlist ----------
