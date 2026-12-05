@@ -349,6 +349,7 @@
         <textarea id="notes" rows="2" placeholder="Anything we should know?"></textarea>
         <p style="color:var(--gold);font-size:14px;font-weight:600;text-align:center;margin:18px 0 16px;">Your booking confirmation will be sent by email.</p>
         <p id="depositNote" style="display:none;color:var(--gold);font-size:14px;font-weight:600;text-align:center;margin:-4px 0 16px;">💳 Perm bookings need a $20 deposit — you'll pay securely by card, Apple Pay or Google Pay on the next step. It's fully refunded if you cancel 6 or more hours before your appointment.</p>
+        <p id="permCutNote" style="display:none;color:var(--gold);font-size:14px;font-weight:600;text-align:center;margin:-4px 0 16px;">🕡 Beard Perm appointments are available until 6:30 PM online. For a later time, please call (778) 344-2550.</p>
         <button class="btn" id="confirmBtn" type="submit" style="width:100%;padding:16px;">Confirm Booking</button>
         <div class="msg" id="formMsg"></div>
       </form>
@@ -430,13 +431,16 @@
   function renderSlots() {
     slotsEl.innerHTML = '';
     const dur = selectedDuration() || 15;
+    // Beard Perm (beard curling) cannot be booked online after 6:30 PM —
+    // those start times show as taken when Beard Perm is selected.
+    const beardPerm = [...document.querySelectorAll('#svcBox input:checked')].some(i => i.value === 'Beard Perm');
     let selStillFree = false;
     let shown = 0;
     daySlots.forEach(t => {
       const start = slotToMin(t);
       // Past times for today are not shown at all (shop time, from the server).
       if (loadedDate && loadedDate === dayToday && start <= dayNowMinutes) return;
-      const clash = daySpans.some(sp => start < sp.end && start + dur > sp.start);
+      const clash = (beardPerm && start > 18 * 60 + 30) || daySpans.some(sp => start < sp.end && start + dur > sp.start);
       const div = document.createElement('div');
       div.className = 'slot' + (clash ? ' taken' : '');
       div.textContent = t;
@@ -482,8 +486,10 @@
   // and rename the button so the payment step is never a surprise.
   const PERM_SVCS = ['Beard Perm', 'Hair Perm'];
   function syncDepositNote() {
-    const need = [...document.querySelectorAll('#svcBox input:checked')].some(i => PERM_SVCS.includes(i.value));
+    const checked = [...document.querySelectorAll('#svcBox input:checked')];
+    const need = checked.some(i => PERM_SVCS.includes(i.value));
     document.getElementById('depositNote').style.display = need ? '' : 'none';
+    document.getElementById('permCutNote').style.display = checked.some(i => i.value === 'Beard Perm') ? '' : 'none';
     document.getElementById('confirmBtn').textContent = need ? 'Continue to Deposit →' : 'Confirm Booking';
   }
   document.querySelectorAll('#svcBox input').forEach(i => i.addEventListener('change', () => { if (daySlots.length) renderSlots(); syncDepositNote(); }));
