@@ -243,6 +243,7 @@ function expirePendingDeposit(list, booking) {
   booking.status = 'cancelled';
   booking.depositStatus = 'expired';
   saveBookings(list);
+  notifyWaitlist(booking);
 }
 // On cancellation of a deposit-paid booking: refund when the appointment
 // is still 6+ hours away, otherwise the deposit is kept (owner's rule).
@@ -398,6 +399,36 @@ function sendRescheduleNotice(b, oldDate, oldTime, oldList) {
   else { if (!emailIt()) textIt(); }
 }
 
+// ---------- Waitlist ----------
+// Customers join the waitlist for a day + preferred time from the public
+// form. When a booked slot on that date is cancelled (or a deposit hold
+// expires), everyone whose preferred time is within an hour of the freed
+// slot gets one text for that opening — first come, first served. Each
+// opening is tracked by the freed booking's id so nobody is texted twice
+// for the same opening. Beard Perm entries get no website link (his rule).
+async function notifyWaitlist(freed) {
+  try {
+    if (!freed || freed.blockedSlot || !TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM) return;
+    const list = loadWaitlist();
+    if (!list.length) return;
+    const freedStart = slotMinutes(freed.time);
+    let changed = false;
+    for (const w of list) {
+      if (w.date !== freed.date) continue;
+      if ((w.notifiedFor || []).includes(freed.id)) continue;
+      if (Math.abs(slotMinutes(w.time) - freedStart) > 60) continue;
+      const phone = normalizePhone(w.phone);
+      if (!phone) continue;
+      const first = String(w.name || 'there').trim().split(/\s+/)[0] || 'there';
+      const beard = (Array.isArray(w.services) && w.services.length ? w.services : [w.service]).includes('Beard Perm');
+      const ok = await sendSms(phone,
+        'Hi ' + first + ', good news \u2014 a spot just opened up at Ajay Haircut!\n\uD83D\uDCC5 Date: ' + freed.date + '\n\u23F0 Time: ' + freed.time + '\nService: ' + w.service + '\nBook fast \u2014 first come, first served.' + (beard ? ' Call (778) 344-2550 to book.' : ' Book online: ajayhaircut.com') + ' Please do not reply to this text.');
+      if (ok) { w.notifiedFor = [...(w.notifiedFor || []), freed.id]; changed = true; }
+    }
+    if (changed) saveWaitlist(list);
+  } catch (e) { console.error('Waitlist notify failed:', e.message); }
+}
+
 async function sendReminderEmail(b) {
   if (!b.email) return false;
   const first = String(b.name || '').trim().split(/\s+/)[0] || 'there';
@@ -479,12 +510,13 @@ function allSlots(startHour = 9) {
 // the database cannot be reached at startup.
 const DATA_FILE = path.join(__dirname, 'data', 'bookings.json');
 const BLOCKED_FILE = path.join(__dirname, 'data', 'blocked.json');
+const WAITLIST_FILE = path.join(__dirname, 'data', 'waitlist.json');
 let pool = null;
 if (process.env.DATABASE_URL) {
   try { pool = new (require('pg').Pool)({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } }); }
   catch (e) { console.error('Postgres disabled:', e.message); pool = null; }
 }
-const cache = { bookings: null, blocked: null };
+const cache = { bookings: null, blocked: null, waitlist: null };
 function readJsonFile(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; } }
 function writeJsonFile(file, list) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -509,15 +541,21 @@ function saveBlocked(list) {
   cache.blocked = list;
   if (pool) persist('blocked', list); else writeJsonFile(BLOCKED_FILE, list);
 }
+function loadWaitlist() { return cache.waitlist || []; }
+function saveWaitlist(list) {
+  cache.waitlist = list;
+  if (pool) persist('waitlist', list); else writeJsonFile(WAITLIST_FILE, list);
+}
 async function initStore() {
   if (pool) {
     try {
       await pool.query('CREATE TABLE IF NOT EXISTS store (key TEXT PRIMARY KEY, value JSONB NOT NULL)');
-      const rows = await pool.query("SELECT key, value FROM store WHERE key IN ('bookings', 'blocked')");
+      const rows = await pool.query("SELECT key, value FROM store WHERE key IN ('bookings', 'blocked', 'waitlist')");
       const found = {};
       for (const r of rows.rows) found[r.key] = r.value;
       cache.bookings = Array.isArray(found.bookings) ? found.bookings : readJsonFile(DATA_FILE);
       cache.blocked = Array.isArray(found.blocked) ? found.blocked : readJsonFile(BLOCKED_FILE);
+      cache.waitlist = Array.isArray(found.waitlist) ? found.waitlist : readJsonFile(WAITLIST_FILE);
       if (found.bookings === undefined && cache.bookings.length) persist('bookings', cache.bookings);
       if (found.blocked === undefined && cache.blocked.length) persist('blocked', cache.blocked);
       console.log('Storage: Postgres connected,', cache.bookings.length, 'bookings loaded.');
@@ -529,6 +567,7 @@ async function initStore() {
   }
   cache.bookings = readJsonFile(DATA_FILE);
   cache.blocked = readJsonFile(BLOCKED_FILE);
+  cache.waitlist = readJsonFile(WAITLIST_FILE);
 }
 function slotMinutes(t) {
   const m = String(t).match(/^(\d+):(\d+) (AM|PM)$/);
@@ -867,6 +906,56 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, booking: cur });
   }
 
+  // ---------- Waitlist ----------
+  // Public join: name + phone + service + date + preferred time. One entry
+  // per phone number per day. The dashboard reads and removes entries.
+  if (url.pathname === '/api/waitlist' && req.method === 'POST') {
+    const b = await readBody(req);
+    const name = String(b.name || '').trim();
+    const date = String(b.date || '');
+    const time = String(b.time || '');
+    const svcList = parseServiceList(b.services !== undefined ? b.services : b.service);
+    if (svcList === null || svcList.length === 0) return sendJson(res, 400, { error: 'Please choose a service first.' });
+    if (!name) return sendJson(res, 400, { error: 'Please enter your name first.' });
+    const np = normalizePhone(b.phone);
+    if (!np) return sendJson(res, 400, { error: 'A valid 10-digit phone number is required for the waitlist.' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !allSlots().includes(time)) return sendJson(res, 400, { error: 'Please pick a date and your preferred time.' });
+    const d = new Date(date + 'T12:00:00');
+    if (d.getDay() === 2) return sendJson(res, 400, { error: 'We are closed on Tuesdays.' });
+    if (loadBlocked().includes(date)) return sendJson(res, 400, { error: 'We are closed on this day. Please pick another day.' });
+    const todayStr = shopNow().date;
+    const list = loadWaitlist().filter(w => w.date >= todayStr);
+    if (list.some(w => w.date === date && normalizePhone(w.phone) === np))
+      return sendJson(res, 409, { error: 'You are already on the waitlist for this day — we will text you if a spot opens up.' });
+    const entry = {
+      id: crypto.randomUUID(), name: name.slice(0, 80), phone: String(b.phone || '').slice(0, 30),
+      service: svcList.join(' + '), services: svcList, date, time,
+      createdAt: new Date().toISOString(), notifiedFor: [],
+    };
+    list.push(entry);
+    saveWaitlist(list);
+    return sendJson(res, 201, { ok: true, entry });
+  }
+
+  if (url.pathname === '/api/waitlist' && req.method === 'GET') {
+    if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
+    const date = url.searchParams.get('date') || '';
+    const todayStr = shopNow().date;
+    const list = loadWaitlist().filter(w => w.date >= todayStr && (!date || w.date === date));
+    return sendJson(res, 200, { waitlist: list });
+  }
+
+  const wlDelMatch = url.pathname.match(/^\/api\/waitlist\/(.+)$/);
+  if (wlDelMatch && req.method === 'DELETE') {
+    if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
+    const list = loadWaitlist();
+    const idx = list.findIndex(w => w.id === wlDelMatch[1]);
+    if (idx === -1) return sendJson(res, 404, { error: 'Not found.' });
+    list.splice(idx, 1);
+    saveWaitlist(list);
+    return sendJson(res, 200, { ok: true });
+  }
+
   const reviewMatch = url.pathname.match(/^\/api\/bookings\/(.+)\/review$/);
   if (reviewMatch && req.method === 'POST') {
     if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
@@ -896,6 +985,7 @@ const server = http.createServer(async (req, res) => {
     if (b.status === 'cancelled' && wasStatus === 'booked') await settleDepositOnCancel(bk);
     saveBookings(bookings);
     if (b.status === 'cancelled' && wasStatus !== 'cancelled' && wasStatus !== 'pending') sendCancellationNotice(bk);
+    if (b.status === 'cancelled' && wasStatus !== 'cancelled') notifyWaitlist(bk);
     return sendJson(res, 200, { ok: true, booking: bk });
   }
 
@@ -910,6 +1000,7 @@ const server = http.createServer(async (req, res) => {
     bookings[idx].status = 'cancelled';
     saveBookings(bookings);
     if (wasDelStatus !== 'cancelled' && wasDelStatus !== 'pending') sendCancellationNotice(bookings[idx]);
+    if (wasDelStatus !== 'cancelled') notifyWaitlist(bookings[idx]);
     return sendJson(res, 200, { ok: true });
   }
 
