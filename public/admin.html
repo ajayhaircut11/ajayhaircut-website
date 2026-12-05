@@ -163,6 +163,7 @@
       </table>
     </div>
     <div id="daySections"></div>
+    <div id="waitlistSection"></div>
   </div>
 </div>
 
@@ -400,6 +401,45 @@
     };
     addSection('completed', completed);
     addSection('cancelled', cancelled);
+    renderWaitlist();
+  }
+
+  // ---------- Waitlist for the selected day ----------
+  async function renderWaitlist() {
+    const box = document.getElementById('waitlistSection');
+    if (!box) return;
+    box.innerHTML = '';
+    let list = [];
+    try {
+      const r = await fetch('/api/waitlist?date=' + selected, { headers: { Authorization: 'Bearer ' + token } });
+      if (r.ok) list = (await r.json()).waitlist || [];
+    } catch { return; }
+    if (!list.length) return;
+    list.sort((a, b) => slotMinutes(a.time) - slotMinutes(b.time));
+    const h = document.createElement('div');
+    h.className = 'sectoggle'; h.style.cursor = 'default';
+    h.textContent = '⏳ Waitlist (' + list.length + ')';
+    box.appendChild(h);
+    const tbl = document.createElement('table'); tbl.className = 'sectable';
+    const tb = document.createElement('tbody');
+    list.forEach(w => {
+      const tr = document.createElement('tr');
+      const digits = String(w.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+      const phoneHtml = digits ? '<a href="tel:+1' + digits + '" style="color:var(--gold);font-weight:700;text-decoration:none;">📞 ' + esc(w.phone) + '</a>' : '';
+      tr.innerHTML = '<td><div class="ttime">' + esc(w.time) + '</div></td><td>' + esc(w.name) + '</td><td>' + esc(w.service) + '</td><td>' + phoneHtml + '</td>';
+      const td = document.createElement('td');
+      const btn = document.createElement('button');
+      btn.className = 'btn-ghost'; btn.textContent = 'Remove';
+      btn.onclick = async () => {
+        if (!confirm('Remove ' + w.name + ' from the waitlist?')) return;
+        const r = await fetch('/api/waitlist/' + w.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+        if (r.ok) renderWaitlist(); else alert('Could not remove. Please try again.');
+      };
+      td.appendChild(btn); tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb);
+    box.appendChild(tbl);
   }
 
   document.getElementById('blockBtn').onclick = async () => {
