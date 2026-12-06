@@ -67,6 +67,11 @@
   .tnote { color:var(--muted); font-size:12.5px; margin-top:3px; max-width:170px; }
   .calllink { color:var(--gold); font-weight:700; text-decoration:none; white-space:nowrap; }
   .calllink:active { opacity:.6; }
+  .pthumb { width:44px; height:44px; border-radius:50%; object-fit:cover; border:2px solid var(--gold); vertical-align:middle; margin-right:8px; cursor:pointer; }
+  .padd { background:none; border:1px solid var(--line); color:var(--gold); border-radius:999px; padding:5px 10px; font-size:12.5px; font-weight:700; margin-right:8px; vertical-align:middle; cursor:pointer; }
+  #photoView { position:fixed; inset:0; background:rgba(0,0,0,.9); display:none; align-items:center; justify-content:center; flex-direction:column; z-index:200; padding:20px; }
+  #photoView.open { display:flex; }
+  #photoView img { max-width:92vw; max-height:62vh; border-radius:14px; border:1px solid var(--gold); }
   .namewrap { position:relative; }
     .namesugg { position:absolute; left:0; right:0; top:calc(100% + 4px); background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 12px 30px rgba(20,20,40,.20); z-index:40; overflow:hidden; }
     .namesugg button { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; padding:12px; background:#fff; border:none; border-bottom:1px solid #f0eee8; font-size:15.5px; font-family:inherit; color:var(--ink); text-align:left; cursor:pointer; }
@@ -204,6 +209,7 @@
     <div class="namewrap"><input id="fName" type="text" placeholder="Customer name" autocomplete="off"><div id="nameSugg" class="namesugg" style="display:none;"></div></div>
     <label class="flabel" for="fPhone">Phone (optional)</label>
     <input id="fPhone" type="tel" placeholder="Phone number">
+    <div id="formPhoto" style="display:none;margin:2px 0 10px;"></div>
     <label class="flabel" for="fNotes">Notes (optional)</label>
     <textarea id="fNotes" placeholder="Notes"></textarea>
     <div id="depositRow" style="display:none; margin-top:10px;">
@@ -220,6 +226,16 @@
   </div>
 </div>
 
+<div id="photoView">
+  <img id="photoViewImg" alt="Client photo">
+  <div id="photoViewName" style="color:#fff;font-weight:700;margin:14px 0 4px;font-size:17px;"></div>
+  <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;justify-content:center;">
+    <button class="actbtn edit" id="pvChange" type="button">📷 Change photo</button>
+    <button class="actbtn cancel" id="pvRemove" type="button">Remove</button>
+    <button class="actbtn" id="pvClose" type="button">Close</button>
+  </div>
+</div>
+<input type="file" id="photoInput" accept="image/*" style="display:none">
 <script>
   let token = localStorage.getItem('ajayAdminToken') || '';
   let bookings = [], blocked = [], durations = {}, services = [], slots = [];
@@ -336,6 +352,127 @@
 
   function telHref(p) { const d = String(p || '').replace(/\D/g, ''); if (d.length === 10) return '+1' + d; if (d.length === 11 && d[0] === '1') return '+' + d; return d ? '+' + d : ''; }
 
+  // ---------- Client photos (saved per phone number) ----------
+  function normPhone(p) { const d = String(p || '').replace(/\D/g, ''); if (d.length === 10) return '+1' + d; if (d.length === 11 && d[0] === '1') return '+' + d; return ''; }
+  const clientPhotos = {}; // normalized phone -> data URL (or null = checked, none saved)
+  let photoTarget = null;
+  const photoInput = document.getElementById('photoInput');
+
+  async function fetchPhotos(phones) {
+    const need = [...new Set(phones.filter(ph => ph && !(ph in clientPhotos)))];
+    if (!need.length) return;
+    try {
+      const r = await fetch('/api/clients/photos', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ phones: need }) });
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const ph of need) clientPhotos[ph] = (d.photos && d.photos[ph]) || null;
+    } catch (e) { /* photos are a bonus; never break the dashboard */ }
+  }
+
+  function paintPhotoSlots() {
+    document.querySelectorAll('.pslot').forEach(slot => {
+      const np = slot.dataset.ph;
+      slot.innerHTML = '';
+      if (!np) return;
+      const url = clientPhotos[np];
+      if (url) {
+        const img = document.createElement('img');
+        img.className = 'pthumb'; img.src = url; img.alt = 'Client photo';
+        img.onclick = () => openPhotoView(np);
+        slot.appendChild(img);
+      } else {
+        const btn = document.createElement('button');
+        btn.className = 'padd'; btn.type = 'button'; btn.textContent = '📷 Photo';
+        btn.onclick = () => startPhotoCapture(np);
+        slot.appendChild(btn);
+      }
+    });
+  }
+
+  async function hydratePhotos() {
+    const slots = [...document.querySelectorAll('.pslot')];
+    if (!slots.length) return;
+    await fetchPhotos(slots.map(s => s.dataset.ph));
+    paintPhotoSlots();
+  }
+
+  function startPhotoCapture(np) {
+    if (!np) return;
+    photoTarget = np;
+    photoInput.value = '';
+    photoInput.click();
+  }
+
+  photoInput.addEventListener('change', () => {
+    const file = photoInput.files && photoInput.files[0];
+    if (!file || !photoTarget) return;
+    const np = photoTarget;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = async () => {
+      URL.revokeObjectURL(objUrl);
+      const max = 900;
+      let w = img.naturalWidth, h = img.naturalHeight;
+      const scale = Math.min(1, max / Math.max(w, h));
+      w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      const data = c.toDataURL('image/jpeg', 0.82);
+      const bk = bookings.find(x => normPhone(x.phone || '') === np);
+      try {
+        const r = await fetch('/api/clients/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ phone: np, name: bk ? bk.name : '', photo: data }) });
+        if (r.ok) { clientPhotos[np] = data; paintPhotoSlots(); closePhotoView(); alert('Photo saved ✅'); }
+        else alert('Could not save the photo — please try again.');
+      } catch (e) { alert('Could not save the photo — please try again.'); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(objUrl); alert('That photo could not be read.'); };
+    img.src = objUrl;
+  });
+
+  function openPhotoView(np) {
+    const url = clientPhotos[np];
+    if (!url) return;
+    const bk = bookings.find(x => normPhone(x.phone || '') === np);
+    document.getElementById('photoViewImg').src = url;
+    document.getElementById('photoViewName').textContent = bk ? bk.name : '';
+    const v = document.getElementById('photoView');
+    v.dataset.ph = np;
+    v.classList.add('open');
+  }
+  function closePhotoView() { document.getElementById('photoView').classList.remove('open'); }
+  document.getElementById('pvClose').addEventListener('click', closePhotoView);
+  document.getElementById('pvChange').addEventListener('click', () => {
+    const np = document.getElementById('photoView').dataset.ph;
+    if (np) startPhotoCapture(np);
+  });
+  document.getElementById('pvRemove').addEventListener('click', async () => {
+    const np = document.getElementById('photoView').dataset.ph;
+    if (!np || !confirm('Remove this client photo?')) return;
+    try {
+      const r = await fetch('/api/clients/photo', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ phone: np }) });
+      if (r.ok) { clientPhotos[np] = null; paintPhotoSlots(); closePhotoView(); }
+      else alert('Could not remove the photo.');
+    } catch (e) { alert('Could not remove the photo.'); }
+  });
+
+  async function syncFormPhoto() {
+    const box = document.getElementById('formPhoto');
+    const np = normPhone(document.getElementById('fPhone').value);
+    if (!np) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    await fetchPhotos([np]);
+    const url = clientPhotos[np];
+    if (!url) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    box.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = url; img.className = 'pthumb'; img.style.width = '54px'; img.style.height = '54px';
+    img.onclick = () => openPhotoView(np);
+    const s = document.createElement('span');
+    s.textContent = 'Saved photo for this client'; s.style.color = 'var(--muted)'; s.style.fontSize = '13px';
+    box.appendChild(img); box.appendChild(s);
+    box.style.display = '';
+  }
+  document.getElementById('fPhone').addEventListener('change', syncFormPhoto);
+
   function bookingRow(b) {
     const tr = document.createElement('tr');
     if (b.status === 'cancelled') tr.className = 'cancelled';
@@ -365,7 +502,7 @@
       ? '<span style="color:var(--red);font-weight:700;">Blocked</span>'
       : esc(b.name) + tag;
     tr.innerHTML = '<td><div class="ttime">' + esc(b.time) + '</div>' + dur + '</td>' +
-      '<td>' + nameHtml + note + bookedLine + depositLine + '</td>' +
+      '<td>' + (b.phone && !b.blockedSlot ? '<span class="pslot" data-ph="' + normPhone(b.phone) + '"></span>' : '') + nameHtml + note + bookedLine + depositLine + '</td>' +
       '<td>' + (b.blockedSlot ? '—' : esc(b.service)) + '</td>' +
       '<td>' + (b.phone ? '<a class="calllink" href="tel:' + telHref(b.phone) + '">\uD83D\uDCDE ' + esc(b.phone) + '</a>' : 'N/A') + '</td>';
     tr.appendChild(actionCell(b));
@@ -411,6 +548,7 @@
     };
     addSection('completed', completed);
     addSection('cancelled', cancelled);
+    hydratePhotos();
   }
 
   // ---------- Waitlist ----------
@@ -525,6 +663,7 @@
         nameInput.value = b.name;
         document.getElementById('fPhone').value = b.phone || '';
         nameSugg.style.display = 'none';
+        syncFormPhoto();
       });
       nameSugg.appendChild(btn);
     }
@@ -604,6 +743,7 @@
     syncBlockUI();
     document.getElementById('cancelRow').style.display = booking ? '' : 'none';
     syncDepositRow();
+    syncFormPhoto();
     overlay.classList.add('open');
   }
   // The deposit option only applies to a NEW booking that includes a perm
