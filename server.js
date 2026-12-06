@@ -511,12 +511,13 @@ function allSlots(startHour = 9) {
 const DATA_FILE = path.join(__dirname, 'data', 'bookings.json');
 const BLOCKED_FILE = path.join(__dirname, 'data', 'blocked.json');
 const WAITLIST_FILE = path.join(__dirname, 'data', 'waitlist.json');
+const CLIENTS_FILE = path.join(__dirname, 'data', 'clients.json');
 let pool = null;
 if (process.env.DATABASE_URL) {
   try { pool = new (require('pg').Pool)({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } }); }
   catch (e) { console.error('Postgres disabled:', e.message); pool = null; }
 }
-const cache = { bookings: null, blocked: null, waitlist: null };
+const cache = { bookings: null, blocked: null, waitlist: null, clients: null };
 function readJsonFile(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; } }
 function writeJsonFile(file, list) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -546,16 +547,27 @@ function saveWaitlist(list) {
   cache.waitlist = list;
   if (pool) persist('waitlist', list); else writeJsonFile(WAITLIST_FILE, list);
 }
+// Client photos, keyed by normalized phone number: { photo, name, updatedAt }.
+// Photos arrive already resized by the dashboard (max ~900px JPEG), so each
+// entry is a few hundred KB at most.
+function loadClients() { return cache.clients || {}; }
+function saveClients(map) {
+  cache.clients = map;
+  if (pool) persist('clients', map); else writeJsonFile(CLIENTS_FILE, map);
+}
 async function initStore() {
   if (pool) {
     try {
       await pool.query('CREATE TABLE IF NOT EXISTS store (key TEXT PRIMARY KEY, value JSONB NOT NULL)');
-      const rows = await pool.query("SELECT key, value FROM store WHERE key IN ('bookings', 'blocked', 'waitlist')");
+      const rows = await pool.query("SELECT key, value FROM store WHERE key IN ('bookings', 'blocked', 'waitlist', 'clients')");
       const found = {};
       for (const r of rows.rows) found[r.key] = r.value;
       cache.bookings = Array.isArray(found.bookings) ? found.bookings : readJsonFile(DATA_FILE);
       cache.blocked = Array.isArray(found.blocked) ? found.blocked : readJsonFile(BLOCKED_FILE);
       cache.waitlist = Array.isArray(found.waitlist) ? found.waitlist : readJsonFile(WAITLIST_FILE);
+      const cj = readJsonFile(CLIENTS_FILE);
+      cache.clients = (found.clients && typeof found.clients === 'object' && !Array.isArray(found.clients)) ? found.clients
+        : (cj && typeof cj === 'object' && !Array.isArray(cj) ? cj : {});
       if (found.bookings === undefined && cache.bookings.length) persist('bookings', cache.bookings);
       if (found.blocked === undefined && cache.blocked.length) persist('blocked', cache.blocked);
       console.log('Storage: Postgres connected,', cache.bookings.length, 'bookings loaded.');
@@ -568,6 +580,8 @@ async function initStore() {
   cache.bookings = readJsonFile(DATA_FILE);
   cache.blocked = readJsonFile(BLOCKED_FILE);
   cache.waitlist = readJsonFile(WAITLIST_FILE);
+  const cj2 = readJsonFile(CLIENTS_FILE);
+  cache.clients = (cj2 && typeof cj2 === 'object' && !Array.isArray(cj2)) ? cj2 : {};
 }
 function slotMinutes(t) {
   const m = String(t).match(/^(\d+):(\d+) (AM|PM)$/);
@@ -954,6 +968,45 @@ const server = http.createServer(async (req, res) => {
     list.splice(idx, 1);
     saveWaitlist(list);
     return sendJson(res, 200, { ok: true });
+  }
+
+  // Client photos (dashboard only): saved per phone number so a returning
+  // customer is recognizable on their next booking.
+  if (url.pathname === '/api/clients/photo' && req.method === 'POST') {
+    if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
+    const b = await readBody(req);
+    const np = normalizePhone(b.phone || '');
+    if (!np) return sendJson(res, 400, { error: 'A valid phone number is required.' });
+    if (typeof b.photo !== 'string' || !b.photo.startsWith('data:image/jpeg;base64,') || b.photo.length > 900000) {
+      return sendJson(res, 400, { error: 'Photo missing or too large.' });
+    }
+    const clients = loadClients();
+    clients[np] = { photo: b.photo, name: String(b.name || ''), updatedAt: new Date().toISOString() };
+    saveClients(clients);
+    return sendJson(res, 200, { ok: true, phone: np });
+  }
+
+  if (url.pathname === '/api/clients/photo' && req.method === 'DELETE') {
+    if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
+    const b = await readBody(req);
+    const np = normalizePhone(b.phone || '');
+    if (!np) return sendJson(res, 400, { error: 'A valid phone number is required.' });
+    const clients = loadClients();
+    delete clients[np];
+    saveClients(clients);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/clients/photos' && req.method === 'POST') {
+    if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
+    const b = await readBody(req);
+    const clients = loadClients();
+    const photos = {};
+    for (const raw of (Array.isArray(b.phones) ? b.phones : [])) {
+      const np = normalizePhone(String(raw || ''));
+      if (np && clients[np] && clients[np].photo) photos[np] = clients[np].photo;
+    }
+    return sendJson(res, 200, { photos });
   }
 
   const reviewMatch = url.pathname.match(/^\/api\/bookings\/(.+)\/review$/);
