@@ -501,8 +501,8 @@
     const nameHtml = b.blockedSlot
       ? '<span style="color:var(--red);font-weight:700;">Blocked</span>'
       : esc(b.name) + tag;
-    tr.innerHTML = '<td><div class="ttime">' + esc(b.time) + '</div>' + dur + '</td>' +
-      '<td>' + (b.phone && !b.blockedSlot ? '<span class="pslot" data-ph="' + normPhone(b.phone) + '"></span>' : '') + nameHtml + note + bookedLine + depositLine + '</td>' +
+    tr.innerHTML = '<td><div class="ttime">' + esc(b.time) + '</div>' + dur + bookedLine + '</td>' +
+      '<td>' + (b.phone && !b.blockedSlot ? '<span class="pslot" data-ph="' + normPhone(b.phone) + '"></span>' : '') + nameHtml + note + depositLine + '</td>' +
       '<td>' + (b.blockedSlot ? '—' : esc(b.service)) + '</td>' +
       '<td>' + (b.phone ? '<a class="calllink" href="tel:' + telHref(b.phone) + '">\uD83D\uDCDE ' + esc(b.phone) + '</a>' : 'N/A') + '</td>';
     tr.appendChild(actionCell(b));
