@@ -201,6 +201,13 @@
     </div>
     <label class="flabel">Service — choose one or more</label>
     <div id="fServiceBox" class="fsvcbox"></div>
+    <label class="flabel" for="fPersons">👥 Persons — same service for each person</label>
+    <select id="fPersons">
+      <option value="1">1 person</option>
+      <option value="2">2 persons</option>
+      <option value="3">3 persons</option>
+      <option value="4">4 persons</option>
+    </select>
     <label class="flabel" for="fDate">Date</label>
     <input id="fDate" type="date">
     <label class="flabel">Time</label>
@@ -213,7 +220,7 @@
     <label class="flabel" for="fNotes">Notes (optional)</label>
     <textarea id="fNotes" placeholder="Notes"></textarea>
     <div id="depositRow" style="display:none; margin-top:10px;">
-      <label class="fsvc"><input type="checkbox" id="fAskDeposit" checked><span>💳 Send $20 deposit link — booking confirms only after the customer pays</span></label>
+      <label class="fsvc"><input type="checkbox" id="fAskDeposit" checked><span id="depositLabel">💳 Send $20 deposit link — booking confirms only after the customer pays</span></label>
     </div>
     <div class="err" id="formErr"></div>
     <div class="row">
@@ -247,6 +254,9 @@
   const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   const MON3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const personsOf = b => { const n = parseInt(b && b.persons, 10); return (n >= 1 && n <= 4) ? n : 1; };
+  const svcLabel = b => b.service + (personsOf(b) > 1 ? ' \u00D7 ' + personsOf(b) + ' persons' : '');
+  const depositAmt = b => '$' + Math.round((b.depositAmount || 2000) / 100);
 
   function key(y, m, d) { return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
   function todayKey() { const t = new Date(); return key(t.getFullYear(), t.getMonth(), t.getDate()); }
@@ -477,7 +487,7 @@
     const tr = document.createElement('tr');
     if (b.status === 'cancelled') tr.className = 'cancelled';
     if (b.status === 'completed') tr.className = 'completed';
-    const durMin = b.blockedSlot ? (b.blockMinutes || 15) : (Array.isArray(b.services) && b.services.length ? b.services : [b.service]).reduce((s2, sv) => s2 + (durations[sv] || 30), 0);
+    const durMin = b.blockedSlot ? (b.blockMinutes || 15) : (Array.isArray(b.services) && b.services.length ? b.services : [b.service]).reduce((s2, sv) => s2 + (durations[sv] || 30), 0) * personsOf(b);
     const dur = durMin ? '<div class="tdur">' + durMin + ' min</div>' : '';
     const note = b.notes ? '<div class="tnote">' + esc(b.notes) + '</div>' : '';
     let bookedLine = '';
@@ -493,17 +503,17 @@
     }
     const tag = b.status === 'cancelled' ? '<span class="tag">Cancelled</span>' : b.status === 'completed' ? '<span class="tag">Completed</span>' : b.status === 'pending' ? '<span class="tag">Pending</span>' : '';
     let depositLine = '';
-    if (b.depositStatus === 'pending') depositLine = '<div style="color:#e0a63f;font-size:13px;">⏳ Waiting for $20 deposit</div>';
-    else if (b.depositStatus === 'paid') depositLine = '<div style="color:#7bc47f;font-size:13px;">💰 Deposit $20 paid</div>';
-    else if (b.depositStatus === 'refunded') depositLine = '<div style="font-size:13px;">Deposit $20 refunded</div>';
-    else if (b.depositStatus === 'kept') depositLine = '<div style="font-size:13px;">Deposit $20 kept (late cancel)</div>';
+    if (b.depositStatus === 'pending') depositLine = '<div style="color:#e0a63f;font-size:13px;">⏳ Waiting for ' + depositAmt(b) + ' deposit</div>';
+    else if (b.depositStatus === 'paid') depositLine = '<div style="color:#7bc47f;font-size:13px;">💰 Deposit ' + depositAmt(b) + ' paid</div>';
+    else if (b.depositStatus === 'refunded') depositLine = '<div style="font-size:13px;">Deposit ' + depositAmt(b) + ' refunded</div>';
+    else if (b.depositStatus === 'kept') depositLine = '<div style="font-size:13px;">Deposit ' + depositAmt(b) + ' kept (late cancel)</div>';
     else if (b.depositStatus === 'expired') depositLine = '<div style="font-size:13px;">Deposit not paid — expired</div>';
     const nameHtml = b.blockedSlot
       ? '<span style="color:var(--red);font-weight:700;">Blocked</span>'
       : esc(b.name) + tag;
     tr.innerHTML = '<td><div class="ttime">' + esc(b.time) + '</div>' + dur + bookedLine + '</td>' +
       '<td>' + (b.phone && !b.blockedSlot ? '<span class="pslot" data-ph="' + normPhone(b.phone) + '"></span>' : '') + nameHtml + note + depositLine + '</td>' +
-      '<td>' + (b.blockedSlot ? '—' : esc(b.service)) + '</td>' +
+      '<td>' + (b.blockedSlot ? '—' : esc(svcLabel(b))) + '</td>' +
       '<td>' + (b.phone ? '<a class="calllink" href="tel:' + telHref(b.phone) + '">\uD83D\uDCDE ' + esc(b.phone) + '</a>' : 'N/A') + '</td>';
     tr.appendChild(actionCell(b));
     return tr;
@@ -680,7 +690,7 @@
     const spans = [];
     bookings.filter(b => b.date === dateVal && (b.status === 'booked' || b.status === 'pending') && b.id !== editingId).forEach(b => {
       const start = slotMinutes(b.time);
-      const dur = b.blockedSlot ? (b.blockMinutes || 15) : (Array.isArray(b.services) && b.services.length ? b.services : [b.service]).reduce((s2, sv) => s2 + (durations[sv] || 30), 0);
+      const dur = b.blockedSlot ? (b.blockMinutes || 15) : (Array.isArray(b.services) && b.services.length ? b.services : [b.service]).reduce((s2, sv) => s2 + (durations[sv] || 30), 0) * personsOf(b);
       spans.push([start, start + dur]);
     });
     // The new booking must FIT in the gap: a start time is off when its
@@ -691,7 +701,7 @@
     if (document.getElementById('fBlock').checked) newDur = parseInt(document.getElementById('fBlockDur').value, 10) || 15;
     else {
       const sel = [...document.querySelectorAll('#fServiceBox input:checked')].map(i => i.value);
-      newDur = sel.length ? sel.reduce((s2, sv) => s2 + (durations[sv] || 30), 0) : 30;
+      newDur = (sel.length ? sel.reduce((s2, sv) => s2 + (durations[sv] || 30), 0) : 30) * (parseInt(document.getElementById('fPersons').value, 10) || 1);
     }
     const isToday = dateVal === todayKey();
     const now = new Date(); const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -708,7 +718,7 @@
   }
   function syncBlockUI() {
     const on = document.getElementById('fBlock').checked;
-    ['fName', 'fPhone', 'fNotes'].forEach(id => { document.getElementById(id).disabled = on; });
+    ['fName', 'fPhone', 'fNotes', 'fPersons'].forEach(id => { document.getElementById(id).disabled = on; });
     document.getElementById('blockDurRow').style.display = on ? '' : 'none';
     syncDepositRow();
   }
@@ -733,6 +743,7 @@
       svcBox.appendChild(lab);
     });
     document.getElementById('fBlock').checked = booking ? !!booking.blockedSlot : false;
+    document.getElementById('fPersons').value = String(booking ? personsOf(booking) : 1);
     document.getElementById('fBlockDur').value = booking && booking.blockedSlot ? String(booking.blockMinutes || 15) : '30';
     document.getElementById('fName').value = booking && !booking.blockedSlot ? booking.name : '';
     document.getElementById('fPhone').value = booking ? (booking.phone || '') : '';
@@ -754,11 +765,14 @@
     const hasPerm = [...document.querySelectorAll('#fServiceBox input:checked')].some(i => perms.includes(i.value));
     const show = !editingId && !document.getElementById('fBlock').checked && hasPerm;
     document.getElementById('depositRow').style.display = show ? '' : 'none';
+    const p = parseInt(document.getElementById('fPersons').value, 10) || 1;
+    document.getElementById('depositLabel').textContent = '💳 Send $' + (20 * p) + ' deposit link' + (p > 1 ? ' (' + p + ' persons \u00D7 $20)' : '') + ' — booking confirms only after the customer pays';
   }
   function closeModal() { overlay.classList.remove('open'); }
   document.getElementById('fDate').addEventListener('change', e => buildChips(e.target.value, null));
   document.getElementById('fBlock').addEventListener('change', () => { syncBlockUI(); buildChips(document.getElementById('fDate').value, pickedTime); });
   document.getElementById('fBlockDur').addEventListener('change', () => buildChips(document.getElementById('fDate').value, pickedTime));
+  document.getElementById('fPersons').addEventListener('change', () => { buildChips(document.getElementById('fDate').value, pickedTime); syncDepositRow(); });
   document.getElementById('addBtn').onclick = () => openModal(null);
   document.getElementById('closeBtn').onclick = closeModal;
   overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
@@ -773,6 +787,7 @@
       date: document.getElementById('fDate').value,
       time: pickedTime,
       blockTime,
+      persons: blockTime ? 1 : (parseInt(document.getElementById('fPersons').value, 10) || 1),
       blockMinutes: blockTime ? parseInt(document.getElementById('fBlockDur').value, 10) : undefined,
       askDeposit: !editingId && document.getElementById('depositRow').style.display !== 'none' && document.getElementById('fAskDeposit').checked,
     };
