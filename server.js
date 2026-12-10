@@ -65,6 +65,13 @@ const PERM_INSTRUCTIONS_TEXT = 'Beard Perm - before your appointment:\n- Before 
 const PERM_INSTRUCTIONS_HTML = '<div style="text-align:left;color:#141a29;font-size:15px;line-height:1.6;"><b>Beard Perm \u2014 before your appointment:</b><br>\u2022 Before coming, wash your beard thoroughly with shampoo.<br>\u2022 Come with a clean, dry beard \u2014 no beard oil, balm or wax that day.<br>\u2022 Any other questions? Call (778) 344-2550.</div>';
 const PERM_SMS_TEXT = 'Ajay Haircut - Beard Perm instructions: Before coming, wash your beard thoroughly with shampoo. Come with a clean, dry beard - no beard oil, balm or wax that day. Questions? Call (778) 344-2550. Please do not reply to this text.';
 function hasBeardPerm(b) { const list = Array.isArray(b.services) && b.services.length ? b.services : [b.service]; return list.includes('Beard Perm'); }
+// A dashboard booking can cover several people under one name/number
+// (e.g. 2 beard perms booked together): the appointment lasts the
+// service time multiplied by the number of persons, and messages say
+// so. Online bookings are always 1 person. (Owner's rule 2026-12-10.)
+function personsOf(b) { const n = parseInt(b && b.persons, 10); return (n >= 1 && n <= 4) ? n : 1; }
+function serviceLabel(b) { const p = personsOf(b); return b.service + (p > 1 ? ' \u00D7 ' + p + ' persons' : ''); }
+function depositDollars(b) { return Math.round((b.depositAmount || DEPOSIT_CENTS) / 100); }
 // Google review requests: the owner taps "⭐ Review" on a dashboard booking
 // and that customer gets one request with the shop's Google review share
 // link — by text when a phone is on file, otherwise by email. Once per
@@ -81,7 +88,7 @@ async function sendReviewRequest(bk) {
     const ok = await sendEmail(bk.email, 'How was your visit to Ajay Haircut?',
       'Hi ' + bk.name + ',\n\nThanks for visiting Ajay Haircut!\n\nIf you liked our work, please leave us a quick Google review \u2014 it really helps us:\n' + REVIEW_LINK + '\n\n\u2014 Ajay Haircut \u00b7 Unit 102, 9385 120 St, Delta, BC \u00b7 (778) 344-2550',
       bookingEmailHtml('THANK YOU', 'How was your visit?', [
-        ['Service', esc(bk.service)],
+        ['Service', esc(serviceLabel(bk))],
         ['Date', esc(bk.date)],
       ], ['If you liked our work, please leave us a quick Google review \u2014 it really helps us:', '<a href="' + REVIEW_LINK + '" style="color:#c9a24b;font-weight:700;">\u2B50 Leave a Google review</a>', 'Ajay Haircut \u00b7 Unit 102, 9385 120 St, Delta, BC \u00b7 (778) 344-2550']));
     if (ok) return 'email';
@@ -93,20 +100,20 @@ function sendBookingEmails(b, fromDashboard) {
   const when = b.date + ' at ' + b.time;
   if (b.email) {
     sendEmail(b.email,
-      'Booking Confirmed: ' + b.service + ' \u2014 ' + b.date + ' ' + b.time,
-      'Hi ' + b.name + ',\n\nYour booking at Ajay Haircut is confirmed.\n\nService: ' + b.service + '\nDate: ' + b.date + '\nTime: ' + b.time + '\n\nAjay Haircut \u00b7 Unit 102, 9385 120 St, Delta, BC \u00b7 (778) 344-2550\nOpen daily 9AM\u20139PM, closed Tuesdays.\n\nNeed to change or cancel? Just call us at (778) 344-2550.\n' + (hasBeardPerm(b) ? '' : 'Book online: ajayhaircut.com\n') + (hasBeardPerm(b) ? '\n' + PERM_INSTRUCTIONS_TEXT + '\n' : ''),
+      'Booking Confirmed: ' + serviceLabel(b) + ' \u2014 ' + b.date + ' ' + b.time,
+      'Hi ' + b.name + ',\n\nYour booking at Ajay Haircut is confirmed.\n\nService: ' + serviceLabel(b) + '\nDate: ' + b.date + '\nTime: ' + b.time + '\n\nAjay Haircut \u00b7 Unit 102, 9385 120 St, Delta, BC \u00b7 (778) 344-2550\nOpen daily 9AM\u20139PM, closed Tuesdays.\n\nNeed to change or cancel? Just call us at (778) 344-2550.\n' + (hasBeardPerm(b) ? '' : 'Book online: ajayhaircut.com\n') + (hasBeardPerm(b) ? '\n' + PERM_INSTRUCTIONS_TEXT + '\n' : ''),
       bookingEmailHtml('BOOKING CONFIRMED', 'Your appointment is confirmed', [
-        ['Service', esc(b.service)],
+        ['Service', esc(serviceLabel(b))],
         ['Date', esc(b.date)],
         ['Time', esc(b.time)],
       ], [...(hasBeardPerm(b) ? [PERM_INSTRUCTIONS_HTML] : []), 'Ajay Haircut \u00b7 Unit 102, 9385 120 St, Delta, BC', 'Need to change or cancel? Call (778) 344-2550', ...(hasBeardPerm(b) ? [] : ['Book online: ajayhaircut.com'])]));
   }
   if (fromDashboard) return;
   sendEmail(OWNER_EMAIL,
-    'New Booking: ' + b.service + ' \u2014 ' + b.date + ' ' + b.time,
-    'New online booking:\n\nName: ' + b.name + '\nPhone: ' + (b.phone || '\u2014') + '\nEmail: ' + (b.email || '\u2014') + '\nService: ' + b.service + '\nDate: ' + b.date + '\nTime: ' + b.time + '\n' + (b.notes ? 'Notes: ' + b.notes + '\n' : ''),
+    'New Booking: ' + serviceLabel(b) + ' \u2014 ' + b.date + ' ' + b.time,
+    'New online booking:\n\nName: ' + b.name + '\nPhone: ' + (b.phone || '\u2014') + '\nEmail: ' + (b.email || '\u2014') + '\nService: ' + serviceLabel(b) + '\nDate: ' + b.date + '\nTime: ' + b.time + '\n' + (b.notes ? 'Notes: ' + b.notes + '\n' : ''),
     bookingEmailHtml('NEW APPOINTMENT', 'You have a new booking', [
-      ['Service', esc(b.service)],
+      ['Service', esc(serviceLabel(b))],
       ['Date', esc(b.date)],
       ['Time', esc(b.time)],
       ['Customer', esc(b.name)],
@@ -155,7 +162,7 @@ function sendBookingTexts(b, authed) {
   if (!authed) return;
   if (b.phone) {
     sendSms(normalizePhone(b.phone),
-      'Hi ' + b.name + ', your booking at Ajay Haircut is confirmed:\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + b.service + '\nUnit 102, 9385 120 St, Delta, BC. Need to change or cancel? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
+      'Hi ' + b.name + ', your booking at Ajay Haircut is confirmed:\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + serviceLabel(b) + '\nUnit 102, 9385 120 St, Delta, BC. Need to change or cancel? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
     if (hasBeardPerm(b)) {
       sendSms(normalizePhone(b.phone),
         PERM_SMS_TEXT);
@@ -204,8 +211,8 @@ async function createDepositSession(booking) {
     expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'cad',
-    'line_items[0][price_data][unit_amount]': String(DEPOSIT_CENTS),
-    'line_items[0][price_data][product_data][name]': 'Booking deposit \u2014 ' + booking.service,
+    'line_items[0][price_data][unit_amount]': String(booking.depositAmount || DEPOSIT_CENTS),
+    'line_items[0][price_data][product_data][name]': 'Booking deposit \u2014 ' + serviceLabel(booking),
     'line_items[0][price_data][product_data][description]': 'Ajay Haircut appointment on ' + booking.date + ' at ' + booking.time + '. Fully refunded if you cancel 6 or more hours before your appointment.',
     'metadata[bookingId]': booking.id,
     'payment_intent_data[metadata][bookingId]': booking.id,
@@ -219,7 +226,7 @@ async function createDepositSession(booking) {
 function sendDepositLink(b, checkoutUrl) {
   if (!TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM || !b.phone) return;
   sendSms(normalizePhone(b.phone),
-    'Hi ' + b.name + ', your appointment at Ajay Haircut is reserved:\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + b.service + '\nTo confirm it, please pay the $20 booking deposit here: ' + checkoutUrl + '\nIt is fully refunded if you cancel 6 or more hours before your appointment. This link expires in 30 minutes.\nUnit 102, 9385 120 St, Delta, BC. Questions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
+    'Hi ' + b.name + ', your appointment at Ajay Haircut is reserved:\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + serviceLabel(b) + '\nTo confirm it, please pay the $' + depositDollars(b) + ' booking deposit here: ' + checkoutUrl + '\nIt is fully refunded if you cancel 6 or more hours before your appointment. This link expires in 30 minutes.\nUnit 102, 9385 120 St, Delta, BC. Questions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
 }
 // Marks a pending booking confirmed once Stripe says the deposit is paid,
 // then sends the usual confirmations for the booking's source (online:
@@ -319,15 +326,15 @@ let reminderCheckRunning = false;
 // the customer always hears. Legacy bookings have no source: email first.
 function sendCancellationNotice(b) {
   if (b.blockedSlot) return;
-  const depositNote = b.depositStatus === 'refunded' ? 'Your $20 booking deposit has been refunded to your card (it can take a few days to appear).'
-    : b.depositStatus === 'kept' ? 'As this cancellation was within 6 hours of the appointment, the $20 booking deposit is non-refundable.' : '';
+  const depositNote = b.depositStatus === 'refunded' ? 'Your $' + depositDollars(b) + ' booking deposit has been refunded to your card (it can take a few days to appear).'
+    : b.depositStatus === 'kept' ? 'As this cancellation was within 6 hours of the appointment, the $' + depositDollars(b) + ' booking deposit is non-refundable.' : '';
   const emailIt = () => {
     if (!b.email || !BREVO_API_KEY) return false;
     sendEmail(b.email,
-      'Appointment Cancelled: ' + b.service + ' \u2014 ' + b.date + ' ' + b.time,
-      'Hi ' + b.name + ',\n\nYour appointment at Ajay Haircut has been cancelled.\n\nService: ' + b.service + '\nDate: ' + b.date + '\nTime: ' + b.time + '\n' + (depositNote ? '\n' + depositNote + '\n' : '') + '\nTo rebook, call us at (778) 344-2550' + (hasBeardPerm(b) ? '.\n' : ' or visit ajayhaircut.com.\n'),
+      'Appointment Cancelled: ' + serviceLabel(b) + ' \u2014 ' + b.date + ' ' + b.time,
+      'Hi ' + b.name + ',\n\nYour appointment at Ajay Haircut has been cancelled.\n\nService: ' + serviceLabel(b) + '\nDate: ' + b.date + '\nTime: ' + b.time + '\n' + (depositNote ? '\n' + depositNote + '\n' : '') + '\nTo rebook, call us at (778) 344-2550' + (hasBeardPerm(b) ? '.\n' : ' or visit ajayhaircut.com.\n'),
       bookingEmailHtml('APPOINTMENT CANCELLED', 'Your appointment has been cancelled', [
-        ['Service', esc(b.service)],
+        ['Service', esc(serviceLabel(b))],
         ['Date', esc(b.date)],
         ['Time', esc(b.time)],
       ], [...(depositNote ? [depositNote] : []), hasBeardPerm(b) ? 'To rebook, call (778) 344-2550' : 'To rebook, call (778) 344-2550 or visit ajayhaircut.com'], true));
@@ -336,7 +343,7 @@ function sendCancellationNotice(b) {
   const textIt = () => {
     if (!b.phone || !TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM) return false;
     sendSms(normalizePhone(b.phone),
-      'Hi ' + b.name + ', your appointment at Ajay Haircut has been cancelled:\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + b.service + '\nTo rebook, call (778) 344-2550' + (hasBeardPerm(b) ? '.' : ' or visit ajayhaircut.com.') + (depositNote ? ' ' + depositNote : '') + ' Please do not reply to this text.');
+      'Hi ' + b.name + ', your appointment at Ajay Haircut has been cancelled:\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + serviceLabel(b) + '\nTo rebook, call (778) 344-2550' + (hasBeardPerm(b) ? '.' : ' or visit ajayhaircut.com.') + (depositNote ? ' ' + depositNote : '') + ' Please do not reply to this text.');
     return true;
   };
   if (b.source === 'dashboard') { if (!textIt()) emailIt(); }
@@ -352,11 +359,11 @@ function sendUpdateNotice(b, oldService, oldList) {
   const emailIt = () => {
     if (!b.email || !BREVO_API_KEY) return false;
     sendEmail(b.email,
-      'Appointment Updated: ' + b.service + ' \u2014 ' + b.date + ' ' + b.time,
-      'Hi ' + b.name + ',\n\nYour appointment at Ajay Haircut has been updated.\n\nService was: ' + oldService + '\nService now: ' + b.service + '\nDate: ' + b.date + '\nTime: ' + b.time + '\n\nQuestions? Call us at (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com') + '\n' + (newlyPerm ? '\n' + PERM_INSTRUCTIONS_TEXT + '\n' : ''),
+      'Appointment Updated: ' + serviceLabel(b) + ' \u2014 ' + b.date + ' ' + b.time,
+      'Hi ' + b.name + ',\n\nYour appointment at Ajay Haircut has been updated.\n\nService was: ' + oldService + '\nService now: ' + serviceLabel(b) + '\nDate: ' + b.date + '\nTime: ' + b.time + '\n\nQuestions? Call us at (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com') + '\n' + (newlyPerm ? '\n' + PERM_INSTRUCTIONS_TEXT + '\n' : ''),
       bookingEmailHtml('APPOINTMENT UPDATED', 'Your appointment has been updated', [
         ['Service was', esc(oldService)],
-        ['Service now', esc(b.service)],
+        ['Service now', esc(serviceLabel(b))],
         ['Date', esc(b.date)],
         ['Time', esc(b.time)],
       ], [...(newlyPerm ? [PERM_INSTRUCTIONS_HTML] : []), hasBeardPerm(b) ? 'Questions? Call (778) 344-2550' : 'Questions? Call (778) 344-2550 · Book online: ajayhaircut.com']));
@@ -365,7 +372,7 @@ function sendUpdateNotice(b, oldService, oldList) {
   const textIt = () => {
     if (!b.phone || !TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM) return false;
     sendSms(normalizePhone(b.phone),
-      'Hi ' + b.name + ', your appointment at Ajay Haircut has been updated: service changed from ' + oldService + ' to ' + b.service + '.\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
+      'Hi ' + b.name + ', your appointment at Ajay Haircut has been updated: service changed from ' + oldService + ' to ' + serviceLabel(b) + '.\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
     if (newlyPerm) sendSms(normalizePhone(b.phone), PERM_SMS_TEXT);
     return true;
   };
@@ -379,10 +386,10 @@ function sendRescheduleNotice(b, oldDate, oldTime, oldList) {
   const emailIt = () => {
     if (!b.email || !BREVO_API_KEY) return false;
     sendEmail(b.email,
-      'Appointment Rescheduled: ' + b.service + ' \u2014 ' + b.date + ' ' + b.time,
-      'Hi ' + b.name + ',\n\nYour appointment at Ajay Haircut has been rescheduled.\n\nService: ' + b.service + '\nWas: ' + oldDate + ' at ' + oldTime + '\nNow: ' + b.date + ' at ' + b.time + '\n\nQuestions? Call us at (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com') + '\n' + (newlyPerm ? '\n' + PERM_INSTRUCTIONS_TEXT + '\n' : ''),
+      'Appointment Rescheduled: ' + serviceLabel(b) + ' \u2014 ' + b.date + ' ' + b.time,
+      'Hi ' + b.name + ',\n\nYour appointment at Ajay Haircut has been rescheduled.\n\nService: ' + serviceLabel(b) + '\nWas: ' + oldDate + ' at ' + oldTime + '\nNow: ' + b.date + ' at ' + b.time + '\n\nQuestions? Call us at (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com') + '\n' + (newlyPerm ? '\n' + PERM_INSTRUCTIONS_TEXT + '\n' : ''),
       bookingEmailHtml('APPOINTMENT RESCHEDULED', 'Your appointment has been moved', [
-        ['Service', esc(b.service)],
+        ['Service', esc(serviceLabel(b))],
         ['Was', esc(oldDate) + ' at ' + esc(oldTime)],
         ['Now', esc(b.date) + ' at ' + esc(b.time)],
       ], [...(newlyPerm ? [PERM_INSTRUCTIONS_HTML] : []), hasBeardPerm(b) ? 'Questions? Call (778) 344-2550' : 'Questions? Call (778) 344-2550 · Book online: ajayhaircut.com']));
@@ -391,7 +398,7 @@ function sendRescheduleNotice(b, oldDate, oldTime, oldList) {
   const textIt = () => {
     if (!b.phone || !TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM) return false;
     sendSms(normalizePhone(b.phone),
-      'Hi ' + b.name + ', your appointment at Ajay Haircut has been rescheduled:\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + b.service + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
+      'Hi ' + b.name + ', your appointment at Ajay Haircut has been rescheduled:\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + serviceLabel(b) + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
     if (newlyPerm) sendSms(normalizePhone(b.phone), PERM_SMS_TEXT);
     return true;
   };
@@ -432,10 +439,10 @@ async function notifyWaitlist(freed) {
 async function sendReminderEmail(b) {
   if (!b.email) return false;
   const first = String(b.name || '').trim().split(/\s+/)[0] || 'there';
-  const subject = 'Reminder: ' + b.service + ' — ' + b.date + ' ' + b.time;
-  const text = 'Hi ' + first + ', this is a reminder from Ajay Haircut: your appointment is today at ' + b.time + ' (' + b.service + '). Unit 102, 9385 120 St, Delta, BC. Need to change or cancel? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.');
+  const subject = 'Reminder: ' + serviceLabel(b) + ' — ' + b.date + ' ' + b.time;
+  const text = 'Hi ' + first + ', this is a reminder from Ajay Haircut: your appointment is today at ' + b.time + ' (' + serviceLabel(b) + '). Unit 102, 9385 120 St, Delta, BC. Need to change or cancel? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.');
   const row = (label, value) => '<div style="padding:7px 0;border-bottom:1px solid #eeeeF1;font-size:15px;"><span style="color:#8a8f9c;">' + label + ':</span> <b style="color:#17171c;">' + esc(value) + '</b></div>';
-  const rows = row('Service', b.service) + row('Date', b.date) + row('Time', b.time);
+  const rows = row('Service', serviceLabel(b)) + row('Date', b.date) + row('Time', b.time);
   const html = '<div style="margin:0;padding:24px;background:#f4f4f6;font-family:Arial,Helvetica,sans-serif;">'
     + '<div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e6e6ea;">'
     + '<div style="background:#101014;padding:22px 26px;">'
@@ -465,7 +472,7 @@ async function checkReminders() {
         let ok = false;
         if (b.phone && TWILIO_SID && TWILIO_TOKEN && TWILIO_FROM) {
           ok = (await sendSms(normalizePhone(b.phone),
-            'Ajay Haircut reminder: Hi ' + first + ', your appointment is coming up\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + b.service + '\nUnit 102, 9385 120 St, Delta, BC. Change/cancel: (778) 344-2550' + (hasBeardPerm(b) ? '. Please do not reply to this text.' : '. Book online: ajayhaircut.com. Please do not reply to this text.'))) || ok;
+            'Ajay Haircut reminder: Hi ' + first + ', your appointment is coming up\n\uD83D\uDCC5 Date: ' + b.date + '\n\u23F0 Time: ' + b.time + '\nService: ' + serviceLabel(b) + '\nUnit 102, 9385 120 St, Delta, BC. Change/cancel: (778) 344-2550' + (hasBeardPerm(b) ? '. Please do not reply to this text.' : '. Book online: ajayhaircut.com. Please do not reply to this text.'))) || ok;
         }
         if (b.email) ok = (await sendReminderEmail(b)) || ok;
         if (ok) { b.reminderSentAt = new Date().toISOString(); changed = true; }
@@ -616,7 +623,7 @@ function serviceListOf(b) {
 function totalDuration(b) {
   const list = serviceListOf(b);
   if (!list.length) return 30;
-  return list.reduce((sum, s) => sum + (DURATIONS[s] || 30), 0);
+  return list.reduce((sum, s) => sum + (DURATIONS[s] || 30), 0) * personsOf(b);
 }
 // Validate a requested service selection (array, or a single string for
 // older callers). Returns the cleaned list, or null if any entry is unknown.
@@ -781,14 +788,15 @@ const server = http.createServer(async (req, res) => {
       const bm = parseInt(b.blockMinutes, 10);
       blockMinutes = (bm >= 15 && bm <= 720 && bm % 15 === 0) ? bm : 15;
     }
+    const persons = (authed && !b.blockTime) ? personsOf(b) : 1;
     const nStart = slotMinutes(time);
-    const nEnd = nStart + (b.blockTime ? blockMinutes : totalDuration({ services: svcList }));
+    const nEnd = nStart + (b.blockTime ? blockMinutes : totalDuration({ services: svcList, persons }));
     if (bookings.some(x => x.date === date && (x.status === 'booked' || x.status === 'pending') && spansOverlap(nStart, nEnd, x)))
       return sendJson(res, 409, { error: 'That time overlaps an existing booking. Please pick another time.' });
     const booking = {
       id: crypto.randomUUID(), name: b.blockTime ? 'Blocked' : String(name).slice(0, 80),
       phone: String(phone || '').slice(0, 30), email, service, services: svcList, date, time,
-      notes: String(b.notes || '').slice(0, 300), blockedSlot: !!b.blockTime, blockMinutes,
+      notes: String(b.notes || '').slice(0, 300), blockedSlot: !!b.blockTime, blockMinutes, persons,
       source: authed ? 'dashboard' : 'online', smsConsent: authed ? !!b.smsConsent : true, status: 'booked', createdAt: new Date().toISOString(),
     };
     bookings.push(booking);
@@ -802,7 +810,7 @@ const server = http.createServer(async (req, res) => {
     if (!b.blockTime && depositEnabled() && needsDeposit(svcList) && (!authed || b.askDeposit === true)) {
       booking.status = 'pending';
       booking.depositStatus = 'pending';
-      booking.depositAmount = DEPOSIT_CENTS;
+      booking.depositAmount = DEPOSIT_CENTS * persons;
       booking.depositCreatedAt = new Date().toISOString();
       try {
         const session = await createDepositSession(booking);
@@ -874,6 +882,7 @@ const server = http.createServer(async (req, res) => {
       services: Array.isArray(cur.services) ? cur.services : undefined,
       date: b.date !== undefined ? b.date : cur.date,
       time: b.time !== undefined ? b.time : cur.time,
+      persons: b.persons !== undefined ? personsOf(b) : personsOf(cur),
     };
     if (b.services !== undefined || b.service !== undefined) {
       const list = parseServiceList(b.services !== undefined ? b.services : b.service);
@@ -888,6 +897,7 @@ const server = http.createServer(async (req, res) => {
         next.blockMinutes = (bm >= 15 && bm <= 720 && bm % 15 === 0) ? bm : (cur.blockMinutes || 15);
       } else if (!next.blockMinutes) next.blockMinutes = 15;
     } else next.blockMinutes = null;
+    if (next.blockedSlot) next.persons = 1;
     if ((!next.name && !next.blockedSlot) || !next.service || !next.date || !next.time) return sendJson(res, 400, { error: 'Name, service, date and time are required.' });
     if (!allSlots(8).includes(next.time)) return sendJson(res, 400, { error: 'That time is not bookable.' });
     const d = new Date(next.date + 'T12:00:00');
@@ -895,16 +905,16 @@ const server = http.createServer(async (req, res) => {
     if (loadBlocked().includes(next.date)) return sendJson(res, 400, { error: 'That day is blocked.' });
     // Overlap is only enforced when the booking actually moves or changes
     // service — older bookings may already overlap and must stay editable.
-    if (next.date !== cur.date || next.time !== cur.time || next.service !== cur.service || next.blockedSlot !== !!cur.blockedSlot || (next.blockMinutes || null) !== (cur.blockMinutes || null)) {
+    if (next.date !== cur.date || next.time !== cur.time || next.service !== cur.service || next.persons !== personsOf(cur) || next.blockedSlot !== !!cur.blockedSlot || (next.blockMinutes || null) !== (cur.blockMinutes || null)) {
       const nStart = slotMinutes(next.time);
       const nEnd = nStart + (next.blockedSlot ? (next.blockMinutes || 15) : totalDuration(next));
       if (bookings.some(x => x.id !== cur.id && x.date === next.date && (x.status === 'booked' || x.status === 'pending') && spansOverlap(nStart, nEnd, x)))
         return sendJson(res, 409, { error: 'That slot is already taken.' });
     }
-    const oldDate = cur.date, oldTime = cur.time, oldService = cur.service, oldList = serviceListOf(cur).slice();
+    const oldDate = cur.date, oldTime = cur.time, oldService = serviceLabel(cur), oldList = serviceListOf(cur).slice(), oldPersons = personsOf(cur);
     Object.assign(cur, next);
     const moved = oldDate !== cur.date || oldTime !== cur.time;
-    const svcChanged = JSON.stringify([...serviceListOf(cur)].sort()) !== JSON.stringify([...oldList].sort());
+    const svcChanged = JSON.stringify([...serviceListOf(cur)].sort()) !== JSON.stringify([...oldList].sort()) || personsOf(cur) !== oldPersons;
     if ((moved || svcChanged) && cur.status === 'booked' && !cur.blockedSlot) {
       if (moved) {
         cur.reminderSentAt = null; // re-arm the 2-hour reminder for the new slot
