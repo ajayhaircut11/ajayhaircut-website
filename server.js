@@ -780,7 +780,7 @@ const server = http.createServer(async (req, res) => {
       if (b.data && b.data.event_type === 'message.received' && p.direction === 'inbound') {
         const from = (p.from && p.from.phone_number) || '';
         const text = String(p.text || '').slice(0, 500);
-        if (from && text) await sendSms('7783442550', 'Customer reply from ' + from + ': ' + text);
+        if (from && text) await sendSms('+17783442550', 'Customer reply from ' + from + ': ' + text);
       }
     } catch (e) { console.error('Telnyx inbound forward failed:', e.message); }
     return sendJson(res, 200, { received: true });
