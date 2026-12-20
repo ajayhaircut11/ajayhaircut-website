@@ -80,7 +80,7 @@ const REVIEW_LINK = 'https://g.page/r/CR7Ng0NFgzYsEBM/review';
 async function sendReviewRequest(bk) {
   const first = String(bk.name || 'there').split(' ')[0];
   const phone = normalizePhone(bk.phone);
-  if (phone && TWILIO_SID && TWILIO_TOKEN && TWILIO_FROM) {
+  if (phone && SMS_ENABLED) {
     const ok = await sendSms(phone, 'Hi ' + first + ', thanks for visiting Ajay Haircut! If you liked our work, please leave us a quick Google review - it really helps us: ' + REVIEW_LINK + '\n- Ajay Haircut\nPlease do not reply to this text.');
     if (ok) return 'text';
   }
@@ -122,14 +122,21 @@ function sendBookingEmails(b, fromDashboard) {
       ...(b.notes ? [['Notes', esc(b.notes)]] : []),
     ]));
 }
-// Booking texts via Twilio — the same account and number as the old site.
-// Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER (the Twilio number, E.164) to enable.
-// OWNER_PHONE is kept for reference only — the owner is not texted about
-// bookings (email only for website bookings, nothing for dashboard ones).
-// Without the Twilio variables the site still takes bookings; texts are simply skipped.
+// Booking texts via Telnyx (number +1 778-658-4519, bought 2026-12-20 and
+// assigned to the "Ajay Haircut - Appointments" messaging profile), with
+// Twilio kept as an automatic fallback until Telnyx is proven.
+// Set TELNYX_API_KEY in the host environment to switch sending to Telnyx;
+// TELNYX_FROM_NUMBER can override the sending number. The API key belongs
+// only in the host environment, never in code or chat.
+// Without either provider configured the site still takes bookings; texts
+// are simply skipped. OWNER_PHONE is kept for reference only — the owner
+// is not texted about bookings.
 const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || '';
 const TWILIO_TOKEN = process.env.TWILIO_AUTH_TOKEN || '';
 const TWILIO_FROM = process.env.TWILIO_FROM_NUMBER || '';
+const TELNYX_API_KEY = process.env.TELNYX_API_KEY || '';
+const TELNYX_FROM = process.env.TELNYX_FROM_NUMBER || '+17786584519';
+const SMS_ENABLED = !!((TELNYX_API_KEY && TELNYX_FROM) || (TWILIO_SID && TWILIO_TOKEN && TWILIO_FROM));
 const OWNER_PHONE = process.env.OWNER_PHONE || '+17783442550';
 function normalizePhone(p) {
   const raw = String(p || '').trim();
@@ -140,23 +147,46 @@ function normalizePhone(p) {
   if (raw.startsWith('+') && d.length >= 7) return '+' + d;
   return '';
 }
+async function sendSmsViaTelnyx(to, body) {
+  const res = await fetch('https://api.telnyx.com/v2/messages', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + TELNYX_API_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ from: TELNYX_FROM, to: to, text: body }),
+  });
+  if (!res.ok) { console.error('Telnyx SMS failed:', res.status, (await res.text()).slice(0, 200)); return false; }
+  return true;
+}
+async function sendSmsViaTwilio(to, body) {
+  const res = await fetch('https://api.twilio.com/2010-04-01/Accounts/' + TWILIO_SID + '/Messages.json', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Basic ' + Buffer.from(TWILIO_SID + ':' + TWILIO_TOKEN).toString('base64'),
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ From: TWILIO_FROM, To: to, Body: body }),
+  });
+  if (!res.ok) { console.error('Twilio SMS failed:', res.status, (await res.text()).slice(0, 200)); return false; }
+  return true;
+}
 async function sendSms(to, body) {
   if (!to) return false;
-  try {
-    const res = await fetch('https://api.twilio.com/2010-04-01/Accounts/' + TWILIO_SID + '/Messages.json', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Basic ' + Buffer.from(TWILIO_SID + ':' + TWILIO_TOKEN).toString('base64'),
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({ From: TWILIO_FROM, To: to, Body: body }),
-    });
-    if (!res.ok) { console.error('SMS failed:', res.status, (await res.text()).slice(0, 200)); return false; }
-    return true;
-  } catch (e) { console.error('SMS failed:', e.message); return false; }
+  // Telnyx first once its key is set; Twilio stays as fallback so a Telnyx
+  // problem never silently drops a customer text.
+  if (TELNYX_API_KEY && TELNYX_FROM) {
+    try { if (await sendSmsViaTelnyx(to, body)) return true; }
+    catch (e) { console.error('Telnyx SMS failed:', e.message); }
+  }
+  if (TWILIO_SID && TWILIO_TOKEN && TWILIO_FROM) {
+    try { return await sendSmsViaTwilio(to, body); }
+    catch (e) { console.error('Twilio SMS failed:', e.message); return false; }
+  }
+  return false;
 }
 function sendBookingTexts(b, authed) {
-  if (!TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM || b.blockedSlot) return;
+  if (!SMS_ENABLED || b.blockedSlot) return;
   // Online customers get their confirmation by email only — no text.
   // Dashboard bookings still text the customer when a number was given.
   if (!authed) return;
@@ -183,7 +213,7 @@ function sendBookingTexts(b, authed) {
 // 6 hours it is kept. Set STRIPE_SECRET_KEY in the environment to enable
 // (STRIPE_WEBHOOK_SECRET too, for instant confirmation). Without the key
 // the site takes perm bookings exactly as before — no deposit is asked.
-// Stripe is called over its HTTPS API, like Brevo and Twilio above.
+// Stripe is called over its HTTPS API, like Brevo and the SMS providers above.
 const STRIPE_KEY = process.env.STRIPE_SECRET_KEY || '';
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
 const SITE_URL = (process.env.SITE_URL || 'https://ajayhaircut.com').replace(/\/$/, '');
@@ -224,7 +254,7 @@ async function createDepositSession(booking) {
 // booking (the dashboard has no email field, so the link goes by text).
 // The booking stays 'pending' until the deposit is paid.
 function sendDepositLink(b, checkoutUrl) {
-  if (!TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM || !b.phone) return;
+  if (!SMS_ENABLED || !b.phone) return;
   sendSms(normalizePhone(b.phone),
     'Hi ' + b.name + ', your appointment at Ajay Haircut is reserved:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nTo confirm it, please pay the $' + depositDollars(b) + ' booking deposit here: ' + checkoutUrl + '\nIt is fully refunded if you cancel 6 or more hours before your appointment. This link expires in 30 minutes.\nUnit 102, 9385 120 St, Delta, BC. Questions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
 }
@@ -341,7 +371,7 @@ function sendCancellationNotice(b) {
     return true;
   };
   const textIt = () => {
-    if (!b.phone || !TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM) return false;
+    if (!b.phone || !SMS_ENABLED) return false;
     sendSms(normalizePhone(b.phone),
       'Hi ' + b.name + ', your appointment at Ajay Haircut has been cancelled:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nTo rebook, call (778) 344-2550' + (hasBeardPerm(b) ? '.' : ' or visit ajayhaircut.com.') + (depositNote ? ' ' + depositNote : '') + ' Please do not reply to this text.');
     return true;
@@ -370,7 +400,7 @@ function sendUpdateNotice(b, oldService, oldList) {
     return true;
   };
   const textIt = () => {
-    if (!b.phone || !TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM) return false;
+    if (!b.phone || !SMS_ENABLED) return false;
     sendSms(normalizePhone(b.phone),
       'Hi ' + b.name + ', your appointment at Ajay Haircut has been updated: service changed from ' + oldService + ' to ' + serviceLabel(b) + '.\nDate: ' + b.date + '\nTime: ' + b.time + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
     if (newlyPerm) sendSms(normalizePhone(b.phone), PERM_SMS_TEXT);
@@ -396,7 +426,7 @@ function sendRescheduleNotice(b, oldDate, oldTime, oldList) {
     return true;
   };
   const textIt = () => {
-    if (!b.phone || !TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM) return false;
+    if (!b.phone || !SMS_ENABLED) return false;
     sendSms(normalizePhone(b.phone),
       'Hi ' + b.name + ', your appointment at Ajay Haircut has been rescheduled:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
     if (newlyPerm) sendSms(normalizePhone(b.phone), PERM_SMS_TEXT);
@@ -415,7 +445,7 @@ function sendRescheduleNotice(b, oldDate, oldTime, oldList) {
 // for the same opening. Beard Perm entries get no website link (his rule).
 async function notifyWaitlist(freed) {
   try {
-    if (!freed || freed.blockedSlot || !TWILIO_SID || !TWILIO_TOKEN || !TWILIO_FROM) return;
+    if (!freed || freed.blockedSlot || !SMS_ENABLED) return;
     const list = loadWaitlist();
     if (!list.length) return;
     const freedStart = slotMinutes(freed.time);
@@ -470,7 +500,7 @@ async function checkReminders() {
         console.log('Sending reminder for booking', b.id, b.date, b.time);
         // Reminders go out on BOTH channels: text and email.
         let ok = false;
-        if (b.phone && TWILIO_SID && TWILIO_TOKEN && TWILIO_FROM) {
+        if (b.phone && SMS_ENABLED) {
           ok = (await sendSms(normalizePhone(b.phone),
             'Ajay Haircut reminder: Hi ' + first + ', your appointment is coming up\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nUnit 102, 9385 120 St, Delta, BC. Change/cancel: (778) 344-2550' + (hasBeardPerm(b) ? '. Please do not reply to this text.' : '. Book online: ajayhaircut.com. Please do not reply to this text.'))) || ok;
         }
