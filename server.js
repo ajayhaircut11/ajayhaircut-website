@@ -773,6 +773,19 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (url.pathname === '/api/telnyx-inbound' && req.method === 'POST') {
+    const b = await readBody(req);
+    try {
+      const p = (b.data && b.data.payload) || {};
+      if (b.data && b.data.event_type === 'message.received' && p.direction === 'inbound') {
+        const from = (p.from && p.from.phone_number) || '';
+        const text = String(p.text || '').slice(0, 500);
+        if (from && text) await sendSms('7783442550', 'Customer reply from ' + from + ': ' + text);
+      }
+    } catch (e) { console.error('Telnyx inbound forward failed:', e.message); }
+    return sendJson(res, 200, { received: true });
+  }
+
   if (url.pathname === '/api/bookings' && req.method === 'POST') {
     const b = await readBody(req);
     const { name, phone, date, time } = b;
