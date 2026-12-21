@@ -63,6 +63,7 @@ function bookingEmailHtml(eyebrow, title, rows, footerLines, strikeRows) {
 // except the customer — and only by text, only when a phone was filled in.
 const PERM_INSTRUCTIONS_TEXT = 'Beard Perm - before your appointment:\n- Before coming, wash your beard thoroughly with shampoo.\n- Come with a clean, dry beard - do not apply beard oil, balm or wax that day.\n- Any other questions? Call (778) 344-2550.';
 const PERM_INSTRUCTIONS_HTML = '<div style="text-align:left;color:#141a29;font-size:15px;line-height:1.6;"><b>Beard Perm \u2014 before your appointment:</b><br>\u2022 Before coming, wash your beard thoroughly with shampoo.<br>\u2022 Come with a clean, dry beard \u2014 no beard oil, balm or wax that day.<br>\u2022 Any other questions? Call (778) 344-2550.</div>';
+function shortName(n){return String(n||'').trim().split(/\s+/)[0].slice(0,4);}
 const PERM_SMS_TEXT = 'Ajay Haircut - Beard Perm instructions: Before coming, wash your beard thoroughly with shampoo. Come with a clean, dry beard - no beard oil, balm or wax that day. Questions? Call (778) 344-2550. Please do not reply to this text.';
 function hasBeardPerm(b) { const list = Array.isArray(b.services) && b.services.length ? b.services : [b.service]; return list.includes('Beard Perm'); }
 // A dashboard booking can cover several people under one name/number
@@ -81,7 +82,7 @@ async function sendReviewRequest(bk) {
   const first = String(bk.name || 'there').split(' ')[0];
   const phone = normalizePhone(bk.phone);
   if (phone && SMS_ENABLED) {
-    const ok = await sendSms(phone, 'Hi ' + first + ', thanks for visiting Ajay Haircut! If you liked our work, please leave us a quick Google review - it really helps us: ' + REVIEW_LINK + '\n- Ajay Haircut\nPlease do not reply to this text.');
+    const ok = await sendSms(phone, 'Hi ' + shortName(first) + ', thanks for visiting Ajay Haircut! If you liked our work, please leave us a quick Google review - it really helps us: ' + REVIEW_LINK + '\n- Ajay Haircut\nPlease do not reply to this text.');
     if (ok) return 'text';
   }
   if (bk.email) {
@@ -192,7 +193,7 @@ function sendBookingTexts(b, authed) {
   if (!authed) return;
   if (b.phone) {
     sendSms(normalizePhone(b.phone),
-      'Hi ' + b.name + ', your booking at Ajay Haircut is confirmed:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nUnit 102, 9385 120 St, Delta, BC. Need to change or cancel? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
+      'Hi ' + shortName(b.name) + ', your booking at Ajay Haircut is confirmed:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nUnit 102, 9385 120 St, Delta, BC. Need to change or cancel? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
     if (hasBeardPerm(b)) {
       sendSms(normalizePhone(b.phone),
         PERM_SMS_TEXT);
@@ -256,7 +257,7 @@ async function createDepositSession(booking) {
 function sendDepositLink(b, checkoutUrl) {
   if (!SMS_ENABLED || !b.phone) return;
   sendSms(normalizePhone(b.phone),
-    'Hi ' + b.name + ', your appointment at Ajay Haircut is reserved:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nTo confirm it, please pay the $' + depositDollars(b) + ' booking deposit here: ' + checkoutUrl + '\nIt is fully refunded if you cancel 6 or more hours before your appointment. This link expires in 30 minutes.\nUnit 102, 9385 120 St, Delta, BC. Questions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
+    'Hi ' + shortName(b.name) + ', your appointment at Ajay Haircut is reserved:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nTo confirm it, please pay the $' + depositDollars(b) + ' booking deposit here: ' + checkoutUrl + '\nIt is fully refunded if you cancel 6 or more hours before your appointment. This link expires in 30 minutes.\nUnit 102, 9385 120 St, Delta, BC. Questions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
 }
 // Marks a pending booking confirmed once Stripe says the deposit is paid,
 // then sends the usual confirmations for the booking's source (online:
@@ -373,7 +374,7 @@ function sendCancellationNotice(b) {
   const textIt = () => {
     if (!b.phone || !SMS_ENABLED) return false;
     sendSms(normalizePhone(b.phone),
-      'Hi ' + b.name + ', your appointment at Ajay Haircut has been cancelled:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nTo rebook, call (778) 344-2550' + (hasBeardPerm(b) ? '.' : ' or visit ajayhaircut.com.') + (depositNote ? ' ' + depositNote : '') + ' Please do not reply to this text.');
+      'Hi ' + shortName(b.name) + ', your appointment at Ajay Haircut has been cancelled:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nTo rebook, call (778) 344-2550' + (hasBeardPerm(b) ? '.' : ' or visit ajayhaircut.com.') + (depositNote ? ' ' + depositNote : '') + ' Please do not reply to this text.');
     return true;
   };
   if (b.source === 'dashboard') { if (!textIt()) emailIt(); }
@@ -402,7 +403,7 @@ function sendUpdateNotice(b, oldService, oldList) {
   const textIt = () => {
     if (!b.phone || !SMS_ENABLED) return false;
     sendSms(normalizePhone(b.phone),
-      'Hi ' + b.name + ', your appointment at Ajay Haircut has been updated: service changed from ' + oldService + ' to ' + serviceLabel(b) + '.\nDate: ' + b.date + '\nTime: ' + b.time + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
+      'Hi ' + shortName(b.name) + ', your appointment at Ajay Haircut has been updated: service changed from ' + oldService + ' to ' + serviceLabel(b) + '.\nDate: ' + b.date + '\nTime: ' + b.time + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
     if (newlyPerm) sendSms(normalizePhone(b.phone), PERM_SMS_TEXT);
     return true;
   };
@@ -428,7 +429,7 @@ function sendRescheduleNotice(b, oldDate, oldTime, oldList) {
   const textIt = () => {
     if (!b.phone || !SMS_ENABLED) return false;
     sendSms(normalizePhone(b.phone),
-      'Hi ' + b.name + ', your appointment at Ajay Haircut has been rescheduled:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
+      'Hi ' + shortName(b.name) + ', your appointment at Ajay Haircut has been rescheduled:\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nQuestions? Call (778) 344-2550.' + (hasBeardPerm(b) ? '' : ' Book online: ajayhaircut.com.') + ' Please do not reply to this text.');
     if (newlyPerm) sendSms(normalizePhone(b.phone), PERM_SMS_TEXT);
     return true;
   };
@@ -459,7 +460,7 @@ async function notifyWaitlist(freed) {
       const first = String(w.name || 'there').trim().split(/\s+/)[0] || 'there';
       const beard = (Array.isArray(w.services) && w.services.length ? w.services : [w.service]).includes('Beard Perm');
       const ok = await sendSms(phone,
-        'Hi ' + first + ', good news - a spot just opened up at Ajay Haircut!\nDate: ' + freed.date + '\nTime: ' + freed.time + '\nService: ' + w.service + '\nBook fast - first come, first served.' + (beard ? ' Call (778) 344-2550 to book.' : ' Book online: ajayhaircut.com') + ' Please do not reply to this text.');
+        'Hi ' + shortName(first) + ', good news - a spot just opened up at Ajay Haircut!\nDate: ' + freed.date + '\nTime: ' + freed.time + '\nService: ' + w.service + '\nBook fast - first come, first served.' + (beard ? ' Call (778) 344-2550 to book.' : ' Book online: ajayhaircut.com') + ' Please do not reply to this text.');
       if (ok) { w.notifiedFor = [...(w.notifiedFor || []), freed.id]; changed = true; }
     }
     if (changed) saveWaitlist(list);
@@ -502,7 +503,7 @@ async function checkReminders() {
         let ok = false;
         if (b.phone && SMS_ENABLED) {
           ok = (await sendSms(normalizePhone(b.phone),
-            'Ajay Haircut reminder: Hi ' + first + ', your appointment is coming up\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nUnit 102, 9385 120 St, Delta, BC. Change/cancel: (778) 344-2550' + (hasBeardPerm(b) ? '. Please do not reply to this text.' : '. Book online: ajayhaircut.com. Please do not reply to this text.'))) || ok;
+            'Ajay Haircut reminder: Hi ' + shortName(first) + ', your appointment is coming up\nDate: ' + b.date + '\nTime: ' + b.time + '\nService: ' + serviceLabel(b) + '\nUnit 102, 9385 120 St, Delta, BC. Change/cancel: (778) 344-2550' + (hasBeardPerm(b) ? '. Please do not reply to this text.' : '. Book online: ajayhaircut.com. Please do not reply to this text.'))) || ok;
         }
         if (b.email) ok = (await sendReminderEmail(b)) || ok;
         if (ok) { b.reminderSentAt = new Date().toISOString(); changed = true; }
