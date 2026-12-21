@@ -174,6 +174,9 @@ async function sendSmsViaTwilio(to, body) {
 }
 async function sendSms(to, body) {
   if (!to) return false;
+  if (new Date() < new Date('2027-01-02T00:00:00-07:00') && !body.startsWith('Customer reply')) {
+    body = body.includes('Please do not reply') ? body.replace('Please do not reply', 'Happy Holidays from Ajay Haircut! Please do not reply') : body + ' Happy Holidays from Ajay Haircut!';
+  }
   // Telnyx first once its key is set; Twilio stays as fallback so a Telnyx
   // problem never silently drops a customer text.
   if (TELNYX_API_KEY && TELNYX_FROM) {
