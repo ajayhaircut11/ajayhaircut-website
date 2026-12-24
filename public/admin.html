@@ -145,6 +145,7 @@
     <div style="display:flex;gap:8px;margin-bottom:16px;">
       <button class="btn-navy" id="tabBookings" style="flex:1;">📅 Bookings</button>
       <button class="btn-ghost" id="tabWaitlist" style="flex:1;">⏳ Waitlist</button>
+      <button class="btn-ghost" id="tabSearch" style="flex:1;">🔍 Search</button>
     </div>
     <div id="bookingsView">
     <div class="monthnav">
@@ -173,6 +174,11 @@
       </table>
     </div>
     <div id="daySections"></div>
+    </div>
+    <div id="searchView" style="display:none;">
+      <h2 style="font-size:19px;margin:2px 0 12px;">🔍 Search customer</h2>
+      <input id="searchInput" type="text" placeholder="Name or phone number" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:10px;">
+      <div id="searchResults" style="margin-top:12px;"></div>
     </div>
     <div id="waitlistView" style="display:none;">
       <h2 style="font-size:19px;margin:2px 0 12px;">⏳ Waitlist — all upcoming days</h2>
@@ -624,12 +630,50 @@
   function switchTab(name) {
     document.getElementById('bookingsView').style.display = name === 'bookings' ? '' : 'none';
     document.getElementById('waitlistView').style.display = name === 'waitlist' ? '' : 'none';
+    document.getElementById('searchView').style.display = name === 'search' ? '' : 'none';
     document.getElementById('tabBookings').className = name === 'bookings' ? 'btn-navy' : 'btn-ghost';
     document.getElementById('tabWaitlist').className = name === 'waitlist' ? 'btn-navy' : 'btn-ghost';
+    document.getElementById('tabSearch').className = name === 'search' ? 'btn-navy' : 'btn-ghost';
     if (name === 'waitlist') renderWaitlistAll();
+    if (name === 'search') { renderSearch(); document.getElementById('searchInput').focus(); }
   }
   document.getElementById('tabBookings').onclick = () => switchTab('bookings');
   document.getElementById('tabWaitlist').onclick = () => switchTab('waitlist');
+  document.getElementById('tabSearch').onclick = () => switchTab('search');
+
+  // ---------- Customer search: name or phone, newest first ----------
+  function renderSearch() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const box = document.getElementById('searchResults');
+    box.innerHTML = '';
+    if (q.length < 2) { box.innerHTML = '<p style="color:var(--muted);">Type a name or phone number to see all appointments, newest first.</p>'; return; }
+    const qDigits = q.replace(/\D/g, '');
+    const hits = bookings.filter(b => !b.blockedSlot && (
+      String(b.name || '').toLowerCase().includes(q) ||
+      (qDigits.length >= 3 && String(b.phone || '').replace(/\D/g, '').includes(qDigits))
+    )).sort((a, b) => (b.date + String(slotMinutes(b.time)).padStart(4, '0')).localeCompare(a.date + String(slotMinutes(a.time)).padStart(4, '0')));
+    if (!hits.length) { box.innerHTML = '<p style="color:var(--muted);">No customer found for "' + esc(q) + '".</p>'; return; }
+    const head = document.createElement('div');
+    head.className = 'sectoggle'; head.style.cursor = 'default';
+    head.textContent = hits.length + (hits.length === 1 ? ' appointment' : ' appointments') + ' found — newest first';
+    box.appendChild(head);
+    const tbl = document.createElement('table'); tbl.className = 'sectable';
+    const tb = document.createElement('tbody');
+    hits.slice(0, 100).forEach(b => {
+      const d = new Date(b.date + 'T12:00:00');
+      const tr = document.createElement('tr');
+      if (b.status === 'cancelled') tr.className = 'cancelled';
+      if (b.status === 'completed') tr.className = 'completed';
+      const tag = b.status === 'cancelled' ? ' <span class="tag">Cancelled</span>' : b.status === 'completed' ? ' <span class="tag">Completed</span>' : b.status === 'pending' ? ' <span class="tag">Pending</span>' : '';
+      tr.innerHTML = '<td><div class="ttime">' + esc(b.time) + '</div><div class="tdur">' + DAYS[d.getDay()].slice(0, 3) + ', ' + MON3[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear() + '</div></td>' +
+        '<td>' + esc(b.name) + tag + '</td>' +
+        '<td>' + esc(svcLabel(b)) + '</td>' +
+        '<td>' + (b.phone ? '<a class="calllink" href="tel:' + telHref(b.phone) + '">\uD83D\uDCDE ' + esc(b.phone) + '</a>' : 'N/A') + '</td>';
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb); box.appendChild(tbl);
+  }
+  document.getElementById('searchInput').addEventListener('input', renderSearch);
 
   document.getElementById('blockBtn').onclick = async () => {
     const isBlocked = blocked.includes(selected);
