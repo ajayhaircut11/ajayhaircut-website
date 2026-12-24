@@ -647,10 +647,10 @@
     const box = document.getElementById('searchResults');
     box.innerHTML = '';
     if (q.length < 2) { box.innerHTML = '<p style="color:var(--muted);">Type a name or phone number to see all appointments, newest first.</p>'; return; }
-    const qDigits = q.replace(/\D/g, '');
+    let qDigits = q.replace(/\D/g, ''); if (qDigits.length === 11 && qDigits[0] === '1') qDigits = qDigits.slice(1);
     const hits = bookings.filter(b => !b.blockedSlot && (
       String(b.name || '').toLowerCase().includes(q) ||
-      (qDigits.length >= 3 && String(b.phone || '').replace(/\D/g, '').includes(qDigits))
+      (qDigits.length >= 3 && String(b.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').includes(qDigits))
     )).sort((a, b) => (b.date + String(slotMinutes(b.time)).padStart(4, '0')).localeCompare(a.date + String(slotMinutes(a.time)).padStart(4, '0')));
     if (!hits.length) { box.innerHTML = '<p style="color:var(--muted);">No customer found for "' + esc(q) + '".</p>'; return; }
     const head = document.createElement('div');
