@@ -261,14 +261,14 @@
     <h2 class="reveal">Grooming services, crafted with precision</h2>
     <p class="sub reveal">From razor-sharp skin fades to relaxing men's facials — every service is delivered with precision and care. All facial treatments are for men only.</p>
     <div class="grid">
-      <div class="card reveal hasbg"><video class="cardbg" autoplay muted loop playsinline preload="metadata" poster="haircut-beard-poster.jpg"><source src="haircut-beard-video.mp4" type="video/mp4"></video><div class="icon">👑</div><h3>Haircut &amp; Beard</h3><div class="price">$45</div><p>Complete refresh — a sharp cut paired with a shaped beard.</p><button class="booksvc" data-service="Haircut &amp; Beard">Book this →</button></div>
-      <div class="card reveal hasbg"><video class="cardbg" autoplay muted loop playsinline preload="metadata" poster="beard-threading-poster.jpg"><source src="beard-threading-video.mp4" type="video/mp4"></video><div class="icon">🧵</div><h3>Beard Trim &amp; Threading</h3><p>Beard trim paired with precise threading for extra-clean edges and a crisp, defined finish.</p><button class="booksvc" data-service="Beard Trim and Threading">Book this →</button></div>
-      <div class="card reveal hasbg"><video class="cardbg" autoplay muted loop playsinline preload="metadata" poster="beard-trim-poster.jpg"><source src="beard-trim-video.mp4" type="video/mp4"></video><div class="icon">🧔</div><h3>Beard Trim</h3><p>Clean beard trim with precise threading, shaping, lining and hot-towel detailing for a crisp finish.</p><button class="booksvc" data-service="Beard Trim">Book this →</button></div>
-      <div class="card reveal hasbg"><video class="cardbg" autoplay muted loop playsinline preload="metadata" poster="haircut-video-poster.jpg"><source src="haircut-video.mp4" type="video/mp4"></video><div class="icon">✂️</div><h3>Men's Haircuts</h3><div class="price">$25</div><p>Precision cuts tailored to your face shape and lifestyle.</p><button class="booksvc" data-service="Men's Haircut">Book this →</button></div>
+      <div class="card reveal hasbg"><video class="cardbg" muted loop playsinline preload="none" poster="haircut-beard-poster.jpg" data-src="haircut-beard-video.mp4?v=2"></video><div class="icon">👑</div><h3>Haircut &amp; Beard</h3><div class="price">$45</div><p>Complete refresh — a sharp cut paired with a shaped beard.</p><button class="booksvc" data-service="Haircut &amp; Beard">Book this →</button></div>
+      <div class="card reveal hasbg"><video class="cardbg" muted loop playsinline preload="none" poster="beard-threading-poster.jpg" data-src="beard-threading-video.mp4?v=2"></video><div class="icon">🧵</div><h3>Beard Trim &amp; Threading</h3><p>Beard trim paired with precise threading for extra-clean edges and a crisp, defined finish.</p><button class="booksvc" data-service="Beard Trim and Threading">Book this →</button></div>
+      <div class="card reveal hasbg"><video class="cardbg" muted loop playsinline preload="none" poster="beard-trim-poster.jpg" data-src="beard-trim-video.mp4?v=2"></video><div class="icon">🧔</div><h3>Beard Trim</h3><p>Clean beard trim with precise threading, shaping, lining and hot-towel detailing for a crisp finish.</p><button class="booksvc" data-service="Beard Trim">Book this →</button></div>
+      <div class="card reveal hasbg"><video class="cardbg" muted loop playsinline preload="none" poster="haircut-video-poster.jpg" data-src="haircut-video.mp4?v=2"></video><div class="icon">✂️</div><h3>Men's Haircuts</h3><div class="price">$25</div><p>Precision cuts tailored to your face shape and lifestyle.</p><button class="booksvc" data-service="Men's Haircut">Book this →</button></div>
       <div class="card reveal"><div class="icon">✨</div><h3>Face Scrub</h3><p>A refreshing scrub for clean, smooth, healthy skin.</p><button class="booksvc" data-service="Face Scrub">Book this →</button></div>
       <div class="card reveal"><div class="icon">💈</div><h3>Head Massage</h3><p>A relaxing massage that melts away stress.</p><button class="booksvc" data-service="Head Massage">Book this →</button></div>
-      <div class="card reveal hasbg"><video class="cardbg" autoplay muted loop playsinline preload="metadata" poster="beard-perm-poster.jpg"><source src="beard-perm-video.mp4" type="video/mp4"></video><div class="icon">🔥</div><h3>Beard Perms</h3><div class="price">$120</div><p>Beard curling specialists — we curl and shape your beard for fuller, styled definition that lasts.</p><button class="booksvc" data-service="Beard Perm">Book this →</button></div>
-      <div class="card reveal hasbg"><video class="cardbg" autoplay muted loop playsinline preload="metadata" poster="hair-perm-poster.jpg"><source src="hair-perm-video.mp4" type="video/mp4"></video><div class="icon">🌀</div><h3>Hair Perms</h3><div class="price">$120</div><p>Add lasting texture, curl and volume to your hair.</p><button class="booksvc" data-service="Hair Perm">Book this →</button></div>
+      <div class="card reveal hasbg"><video class="cardbg" muted loop playsinline preload="none" poster="beard-perm-poster.jpg" data-src="beard-perm-video.mp4?v=2"></video><div class="icon">🔥</div><h3>Beard Perms</h3><div class="price">$120</div><p>Beard curling specialists — we curl and shape your beard for fuller, styled definition that lasts.</p><button class="booksvc" data-service="Beard Perm">Book this →</button></div>
+      <div class="card reveal hasbg"><video class="cardbg" muted loop playsinline preload="none" poster="hair-perm-poster.jpg" data-src="hair-perm-video.mp4?v=2"></video><div class="icon">🌀</div><h3>Hair Perms</h3><div class="price">$120</div><p>Add lasting texture, curl and volume to your hair.</p><button class="booksvc" data-service="Hair Perm">Book this →</button></div>
       <div class="card reveal"><div class="icon">🧖</div><h3>Men's Facial Treatments</h3><div class="price"><small>from</small> $50</div><p>Deep-cleansing facials designed for men's skin. Men only.</p><button class="booksvc" data-service="Men's Facial">Book this →</button></div>
     </div>
   </div>
@@ -678,6 +678,21 @@
     let hit = false;
     document.querySelectorAll('#svcBox input').forEach(i => { i.checked = i.value === want; if (i.checked) hit = true; });
     if (hit && window.syncDepositNote) syncDepositNote();
+  })();
+</script>
+<script>
+  // Bandwidth saver: videos load/play only when on screen, pause off screen.
+  (function () {
+    var vids = document.querySelectorAll('video[data-src]');
+    function load(v) { if (!v.src) { v.src = v.getAttribute('data-src'); } }
+    if (!('IntersectionObserver' in window)) { vids.forEach(function (v) { load(v); v.play().catch(function () {}); }); return; }
+    var vo = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting) { load(e.target); e.target.play().catch(function () {}); }
+        else if (!e.target.paused) { e.target.pause(); }
+      });
+    }, { rootMargin: '200px 0px', threshold: 0.05 });
+    vids.forEach(function (v) { vo.observe(v); });
   })();
 </script>
 </body>
