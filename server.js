@@ -1126,6 +1126,10 @@ const server = http.createServer(async (req, res) => {
     // HTML pages must never be served from a stale phone/browser cache -
     // the booking form changes often and an old copy breaks bookings.
     if (ext === '.html') headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+    // Static media rarely changes: cache 30 days in the browser so repeat
+    // visits do not re-download videos/posters (saves hosting bandwidth).
+    // HTML above stays no-cache; bump ?v= in pages when media is replaced.
+    else if (['.mp4', '.webm', '.jpg', '.jpeg', '.png', '.svg', '.ico'].includes(ext)) headers['Cache-Control'] = 'public, max-age=2592000, immutable';
     // Range support: iOS Safari refuses to play <video> without it.
     headers['Accept-Ranges'] = 'bytes';
     const range = req.headers.range;
