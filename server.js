@@ -1151,10 +1151,15 @@ const server = http.createServer(async (req, res) => {
     const subject = String(b.subject || 'Happy New Year 2027!').slice(0, 120);
     const text = String(b.text || '').slice(0, 1000);
     if (!text) return sendJson(res, 400, { error: 'Message text is required.' });
-    const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#222">'
-      + '<img src="https://ajayhaircut.com/images/logo-email.png" width="120" alt="Ajay Haircut" style="display:block;margin:0 auto 16px">'
-      + text.split(/\n+/).map(p => '<p style="font-size:16px;line-height:1.6">' + esc(p) + '</p>').join('')
-      + '<p style="font-size:13px;color:#777">Ajay Haircut, Unit 102, 9385 120 St, Delta, BC. To stop receiving these emails, reply STOP.</p></div>';
+    const paras = text.split(/\n+/).filter(Boolean);
+    const html = '<div style="background:#111;color:#f5eeda;max-width:520px;margin:0 auto;border-radius:16px;border:1px solid #c9a227;padding:28px 24px;text-align:center;font-family:Georgia,serif">'
+      + '<img src="https://ajayhaircut.com/images/logo-email.png" width="120" alt="Ajay Haircut" style="display:block;margin:0 auto 12px">'
+      + '<div style="font-size:13px;letter-spacing:3px;color:#c9a227">AJAY HAIRCUT</div>'
+      + (paras[0] ? '<div style="font-size:32px;margin:14px 0 4px">&#10024; ' + esc(paras[0]) + ' &#10024;</div>' : '')
+      + '<div style="width:64px;height:2px;background:#c9a227;margin:14px auto"></div>'
+      + paras.slice(1).map(p => '<p style="font-family:Arial,sans-serif;font-size:16px;line-height:1.65;color:#eeeeee">' + esc(p) + '</p>').join('')
+      + '<div style="margin-top:16px;font-family:Arial,sans-serif;font-size:13px;color:#999999">Book online: ajayhaircut.com</div>'
+      + '<p style="font-family:Arial,sans-serif;font-size:12px;color:#888888">Ajay Haircut, Unit 102, 9385 120 St, Delta, BC. To stop receiving these emails, reply STOP.</p></div>';
     let emailsSent = 0, emailsFailed = 0, textsSent = 0, textsFailed = 0;
     if (b.channel !== 'text') for (const c of emailGroup) { (await sendEmail(c.email, subject, text, html)) ? emailsSent++ : emailsFailed++; }
     if (b.channel !== 'email') for (const c of textGroup) { (await sendSms(c.phone, text + ' Please do not reply to this text.')) ? textsSent++ : textsFailed++; }
