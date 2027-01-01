@@ -678,8 +678,16 @@ May the new year bring you success, good health, and lots of happiness.
     return d;
   }
   document.getElementById('gCount').onclick = () => greetingCall('count');
-  document.getElementById('gSendEmail').onclick = () => { if (confirm('Email wale sare clients nu email bhej deya? Ik client nu ik var hi jaayegi.')) greetingCall('send', 'email'); };
-  document.getElementById('gSendText').onclick = () => { if (confirm('Sirf number wale clients nu text bhej deya? Email wale nu text nahi jaayega.')) greetingCall('send', 'text'); };
+  // Two-step send (no browser confirm dialog): first tap arms the button,
+  // second tap sends. Resets after 10 seconds.
+  function armSend(id, channel, label) {
+    const btn = document.getElementById(id);
+    if (btn.dataset.armed) { btn.dataset.armed = ''; btn.textContent = label; greetingCall('send', channel); return; }
+    btn.dataset.armed = '1'; btn.textContent = 'Pakka? Dubara dabao';
+    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = label; }, 10000);
+  }
+  document.getElementById('gSendEmail').onclick = () => armSend('gSendEmail', 'email', 'Email bhejo');
+  document.getElementById('gSendText').onclick = () => armSend('gSendText', 'text', 'Text bhejo');
 
   // ---------- Customer search: name or phone, newest first ----------
   function renderSearch() {
