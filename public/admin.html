@@ -197,6 +197,7 @@ May the new year bring you success, good health, and lots of happiness.
         <button class="btn-navy" id="gCount" style="flex:1;">Count karo</button>
         <button class="btn-ghost" id="gSendEmail" style="flex:1;">Email bhejo</button>
         <button class="btn-ghost" id="gSendText" style="flex:1;">Text bhejo</button>
+        <button class="btn-ghost" id="gTest" style="flex:1;">Menu test email bhejo</button>
       </div>
       <div id="gResult" style="margin-top:14px;font-size:16px;line-height:1.6;"></div>
     </div>
@@ -678,6 +679,7 @@ May the new year bring you success, good health, and lots of happiness.
     return d;
   }
   document.getElementById('gCount').onclick = () => greetingCall('count');
+  document.getElementById('gTest').onclick = async () => { const d = await greetingCall('test'); if (d) document.getElementById('gResult').innerHTML += '<br><br>Test email: <b>' + (d.testSent ? 'bhej ditti ' + d.testTo : 'fail') + '</b>'; };
   // Two-step send (no browser confirm dialog): first tap arms the button,
   // second tap sends. Resets after 10 seconds.
   function armSend(id, channel, label) {
