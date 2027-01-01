@@ -1147,7 +1147,7 @@ const server = http.createServer(async (req, res) => {
     const emailGroup = list.filter(c => c.email);
     const textGroup = list.filter(c => !c.email && c.phone);
     const counts = { bookings: rows.length, clients: list.length, emailClients: emailGroup.length, textOnlyClients: textGroup.length, noContact: list.filter(c => !c.email && !c.phone).length };
-    if (b.mode !== 'send') return sendJson(res, 200, { ok: true, counts });
+    if (b.mode !== 'send' && b.mode !== 'test') return sendJson(res, 200, { ok: true, counts });
     const subject = String(b.subject || 'Happy New Year 2027!').slice(0, 120);
     const text = String(b.text || '').slice(0, 1000);
     if (!text) return sendJson(res, 400, { error: 'Message text is required.' });
@@ -1160,6 +1160,7 @@ const server = http.createServer(async (req, res) => {
       + paras.slice(1).map(p => '<p style="font-family:Arial,sans-serif;font-size:16px;line-height:1.65;color:#eeeeee">' + esc(p) + '</p>').join('')
       + '<div style="margin-top:16px;font-family:Arial,sans-serif;font-size:13px;color:#999999">Book online: ajayhaircut.com</div>'
       + '<p style="font-family:Arial,sans-serif;font-size:12px;color:#888888">Ajay Haircut, Unit 102, 9385 120 St, Delta, BC. To stop receiving these emails, reply STOP.</p></div>';
+    if (b.mode === 'test') { const ok = await sendEmail(OWNER_EMAIL, subject, text, html); return sendJson(res, 200, { ok: true, counts, testSent: ok, testTo: OWNER_EMAIL }); }
     let emailsSent = 0, emailsFailed = 0, textsSent = 0, textsFailed = 0;
     if (b.channel !== 'text') for (const c of emailGroup) { (await sendEmail(c.email, subject, text, html)) ? emailsSent++ : emailsFailed++; }
     if (b.channel !== 'email') for (const c of textGroup) { (await sendSms(normalizePhone(c.phone), text + ' Please do not reply to this text.')) ? textsSent++ : textsFailed++; }
