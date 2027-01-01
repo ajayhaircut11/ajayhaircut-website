@@ -1162,7 +1162,7 @@ const server = http.createServer(async (req, res) => {
       + '<p style="font-family:Arial,sans-serif;font-size:12px;color:#888888">Ajay Haircut, Unit 102, 9385 120 St, Delta, BC. To stop receiving these emails, reply STOP.</p></div>';
     let emailsSent = 0, emailsFailed = 0, textsSent = 0, textsFailed = 0;
     if (b.channel !== 'text') for (const c of emailGroup) { (await sendEmail(c.email, subject, text, html)) ? emailsSent++ : emailsFailed++; }
-    if (b.channel !== 'email') for (const c of textGroup) { (await sendSms(c.phone, text + ' Please do not reply to this text.')) ? textsSent++ : textsFailed++; }
+    if (b.channel !== 'email') for (const c of textGroup) { (await sendSms(normalizePhone(c.phone), text + ' Please do not reply to this text.')) ? textsSent++ : textsFailed++; }
     return sendJson(res, 200, { ok: true, counts, emailsSent, emailsFailed, textsSent, textsFailed });
   }
 
