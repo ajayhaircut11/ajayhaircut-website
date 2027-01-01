@@ -146,6 +146,7 @@
       <button class="btn-navy" id="tabBookings" style="flex:1;">📅 Bookings</button>
       <button class="btn-ghost" id="tabWaitlist" style="flex:1;">⏳ Waitlist</button>
       <button class="btn-ghost" id="tabSearch" style="flex:1;">🔍 Search</button>
+      <button class="btn-ghost" id="tabGreeting" style="flex:1;">🎉 Greeting</button>
     </div>
     <div id="bookingsView">
     <div class="monthnav">
@@ -179,6 +180,25 @@
       <h2 style="font-size:19px;margin:2px 0 12px;">🔍 Search customer</h2>
       <input id="searchInput" type="text" placeholder="Name or phone number" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:10px;">
       <div id="searchResults" style="margin-top:12px;"></div>
+    </div>
+    <div id="greetingView" style="display:none;">
+      <h2 style="font-size:19px;margin:2px 0 12px;">🎉 Send greeting to clients</h2>
+      <p style="color:var(--muted);">Last 2 months ke clients. Jina kol email hai ohna nu sirf email, jina kol sirf number hai ohna nu sirf text. Ik client nu ik var hi.</p>
+      <label class="flabel">From</label><input id="gFrom" type="date" value="2026-11-01" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:10px;">
+      <label class="flabel">To</label><input id="gTo" type="date" value="2026-12-31" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:10px;">
+      <label class="flabel">Subject (email)</label><input id="gSubject" type="text" value="Happy New Year 2027!" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:10px;">
+      <label class="flabel">Message</label><textarea id="gText" rows="7" style="width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:10px;">Happy New Year 2027!
+
+As we step into a new year, we want to thank you for being a valued part of Ajay Haircut. Your support means everything to me.
+
+May the new year bring you success, good health, and lots of happiness.
+778-344-2550</textarea>
+      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+        <button class="btn-navy" id="gCount" style="flex:1;">Count karo</button>
+        <button class="btn-ghost" id="gSendEmail" style="flex:1;">Email bhejo</button>
+        <button class="btn-ghost" id="gSendText" style="flex:1;">Text bhejo</button>
+      </div>
+      <div id="gResult" style="margin-top:14px;font-size:16px;line-height:1.6;"></div>
     </div>
     <div id="waitlistView" style="display:none;">
       <h2 style="font-size:19px;margin:2px 0 12px;">⏳ Waitlist — all upcoming days</h2>
@@ -631,15 +651,35 @@
     document.getElementById('bookingsView').style.display = name === 'bookings' ? '' : 'none';
     document.getElementById('waitlistView').style.display = name === 'waitlist' ? '' : 'none';
     document.getElementById('searchView').style.display = name === 'search' ? '' : 'none';
+    document.getElementById('greetingView').style.display = name === 'greeting' ? '' : 'none';
     document.getElementById('tabBookings').className = name === 'bookings' ? 'btn-navy' : 'btn-ghost';
     document.getElementById('tabWaitlist').className = name === 'waitlist' ? 'btn-navy' : 'btn-ghost';
     document.getElementById('tabSearch').className = name === 'search' ? 'btn-navy' : 'btn-ghost';
+    document.getElementById('tabGreeting').className = name === 'greeting' ? 'btn-navy' : 'btn-ghost';
     if (name === 'waitlist') renderWaitlistAll();
     if (name === 'search') { renderSearch(); document.getElementById('searchInput').focus(); }
   }
   document.getElementById('tabBookings').onclick = () => switchTab('bookings');
   document.getElementById('tabWaitlist').onclick = () => switchTab('waitlist');
   document.getElementById('tabSearch').onclick = () => switchTab('search');
+  document.getElementById('tabGreeting').onclick = () => switchTab('greeting');
+
+  async function greetingCall(mode, channel) {
+    const box = document.getElementById('gResult');
+    box.textContent = 'Wait karo...';
+    const r = await fetch('/api/admin/greeting', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ mode, channel, from: document.getElementById('gFrom').value, to: document.getElementById('gTo').value,
+        subject: document.getElementById('gSubject').value, text: document.getElementById('gText').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { box.textContent = 'Error: ' + (d.error || r.status); return null; }
+    const c = d.counts;
+    box.innerHTML = 'Bookings: <b>' + c.bookings + '</b><br>Clients (ik ik var): <b>' + c.clients + '</b><br>Email wale clients: <b>' + c.emailClients + '</b><br>Sirf number wale (text): <b>' + c.textOnlyClients + '</b><br>Koi contact nahi: <b>' + c.noContact + '</b>'
+      + (mode === 'send' ? '<br><br>Email bheji: <b>' + d.emailsSent + '</b> (fail ' + d.emailsFailed + ')<br>Text bheje: <b>' + d.textsSent + '</b> (fail ' + d.textsFailed + ')' : '');
+    return d;
+  }
+  document.getElementById('gCount').onclick = () => greetingCall('count');
+  document.getElementById('gSendEmail').onclick = () => { if (confirm('Email wale sare clients nu email bhej deya? Ik client nu ik var hi jaayegi.')) greetingCall('send', 'email'); };
+  document.getElementById('gSendText').onclick = () => { if (confirm('Sirf number wale clients nu text bhej deya? Email wale nu text nahi jaayega.')) greetingCall('send', 'text'); };
 
   // ---------- Customer search: name or phone, newest first ----------
   function renderSearch() {
