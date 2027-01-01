@@ -174,7 +174,7 @@ async function sendSmsViaTwilio(to, body) {
 }
 async function sendSms(to, body) {
   if (!to) return false;
-  if (new Date() < new Date('2027-01-02T00:00:00-07:00') && !body.startsWith('Customer reply')) {
+  if (new Date() < new Date('2027-01-02T00:00:00-07:00') && !body.startsWith('Customer reply') && !body.includes('Happy New Year')) {
     body = body.includes('Please do not reply') ? body.replace('Please do not reply', 'Happy Holidays from Ajay Haircut! Please do not reply') : body + ' Happy Holidays from Ajay Haircut!';
   }
   // Telnyx first once its key is set; Twilio stays as fallback so a Telnyx
@@ -1112,6 +1112,53 @@ const server = http.createServer(async (req, res) => {
     if (wasDelStatus !== 'cancelled' && wasDelStatus !== 'pending') sendCancellationNotice(bookings[idx]);
     if (wasDelStatus !== 'cancelled') notifyWaitlist(bookings[idx]);
     return sendJson(res, 200, { ok: true });
+  }
+
+  // Bulk greeting (owner only): clients from a date range, deduplicated so
+  // each client gets ONE message. Clients with an email get email only;
+  // clients with only a phone number get a text. mode 'count' sends nothing.
+  if (url.pathname === '/api/admin/greeting' && req.method === 'POST') {
+    if (!isAuthed(req)) return sendJson(res, 401, { error: 'Login required.' });
+    const b = await readBody(req);
+    const from = String(b.from || '2026-11-01').slice(0, 10);
+    const to = String(b.to || '2026-12-31').slice(0, 10);
+    const rows = loadBookings().filter(x => x.date >= from && x.date <= to && x.status !== 'cancelled' && !x.blockedSlot);
+    const emailOf = x => { const e = String(x.email || '').trim().toLowerCase(); return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e !== OWNER_EMAIL.toLowerCase() ? e : ''; };
+    const phoneOf = x => { const p = String(x.phone || '').replace(/\D/g, '').slice(-10); return p.length === 10 && p !== '7783442550' ? p : ''; };
+    // Group bookings into clients: same email or same phone = same client.
+    const parent = rows.map((_, i) => i);
+    const find = x => parent[x] === x ? x : (parent[x] = find(parent[x]));
+    const seen = {};
+    rows.forEach((x, i) => {
+      for (const k of [emailOf(x) ? 'e:' + emailOf(x) : '', phoneOf(x) ? 'p:' + phoneOf(x) : '']) {
+        if (!k) continue;
+        if (k in seen) { const a = find(i), c = find(seen[k]); if (a !== c) parent[a] = c; }
+        else seen[k] = i;
+      }
+    });
+    const clients = {};
+    rows.forEach((x, i) => {
+      const r = find(i);
+      clients[r] = clients[r] || { email: '', phone: '' };
+      if (emailOf(x)) clients[r].email = emailOf(x);
+      if (phoneOf(x)) clients[r].phone = phoneOf(x);
+    });
+    const list = Object.values(clients);
+    const emailGroup = list.filter(c => c.email);
+    const textGroup = list.filter(c => !c.email && c.phone);
+    const counts = { bookings: rows.length, clients: list.length, emailClients: emailGroup.length, textOnlyClients: textGroup.length, noContact: list.filter(c => !c.email && !c.phone).length };
+    if (b.mode !== 'send') return sendJson(res, 200, { ok: true, counts });
+    const subject = String(b.subject || 'Happy New Year 2027!').slice(0, 120);
+    const text = String(b.text || '').slice(0, 1000);
+    if (!text) return sendJson(res, 400, { error: 'Message text is required.' });
+    const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#222">'
+      + '<img src="https://ajayhaircut.com/images/logo-email.png" width="120" alt="Ajay Haircut" style="display:block;margin:0 auto 16px">'
+      + text.split(/\n+/).map(p => '<p style="font-size:16px;line-height:1.6">' + esc(p) + '</p>').join('')
+      + '<p style="font-size:13px;color:#777">Ajay Haircut, Unit 102, 9385 120 St, Delta, BC. To stop receiving these emails, reply STOP.</p></div>';
+    let emailsSent = 0, emailsFailed = 0, textsSent = 0, textsFailed = 0;
+    if (b.channel !== 'text') for (const c of emailGroup) { (await sendEmail(c.email, subject, text, html)) ? emailsSent++ : emailsFailed++; }
+    if (b.channel !== 'email') for (const c of textGroup) { (await sendSms(c.phone, text + ' Please do not reply to this text.')) ? textsSent++ : textsFailed++; }
+    return sendJson(res, 200, { ok: true, counts, emailsSent, emailsFailed, textsSent, textsFailed });
   }
 
   // ---------- Static ----------
