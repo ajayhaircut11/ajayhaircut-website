@@ -1160,7 +1160,7 @@ const server = http.createServer(async (req, res) => {
       + paras.slice(1).map(p => '<p style="font-family:Arial,sans-serif;font-size:16px;line-height:1.65;color:#eeeeee">' + esc(p) + '</p>').join('')
       + '<div style="margin-top:16px;font-family:Arial,sans-serif;font-size:13px;color:#999999">Book online: ajayhaircut.com</div>'
       + '<p style="font-family:Arial,sans-serif;font-size:12px;color:#888888">Ajay Haircut, Unit 102, 9385 120 St, Delta, BC. To stop receiving these emails, reply STOP.</p></div>';
-    if (b.mode === 'test') { const ok = await sendEmail(OWNER_EMAIL, subject, text, html); const okText = await sendSms('+17783442550', text + ' Please do not reply to this text.'); return sendJson(res, 200, { ok: true, counts, testSent: ok, testTo: OWNER_EMAIL, testTextSent: okText }); }
+    if (b.mode === 'test') { const ok = await sendEmail('Singhsukhpreet413@gmail.com', subject, text, html); const okText = await sendSms('+17783442550', text + ' Please do not reply to this text.'); return sendJson(res, 200, { ok: true, counts, testSent: ok, testTo: 'Singhsukhpreet413@gmail.com', testTextSent: okText }); }
     let emailsSent = 0, emailsFailed = 0, textsSent = 0, textsFailed = 0;
     if (b.channel !== 'text') for (const c of emailGroup) { (await sendEmail(c.email, subject, text, html)) ? emailsSent++ : emailsFailed++; }
     if (b.channel !== 'email') for (const c of textGroup) { (await sendSms(normalizePhone(c.phone), text + ' Please do not reply to this text.')) ? textsSent++ : textsFailed++; }
