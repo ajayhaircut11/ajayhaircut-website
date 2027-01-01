@@ -21,7 +21,8 @@ async function sendEmail(to, subject, text, html) {
   if (!BREVO_API_KEY || !to) return false;
   try {
     const payload = {
-      sender: { name: 'Ajay Haircut', email: OWNER_EMAIL },
+      sender: { name: 'Ajay Haircut', email: 'bookings@ajayhaircut.com' },
+      replyTo: { name: 'Ajay Haircut', email: OWNER_EMAIL },
       to: [{ email: to }],
       subject, textContent: text,
     };
